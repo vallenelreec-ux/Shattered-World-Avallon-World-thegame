@@ -402,7 +402,10 @@ export class IslandEngine {
         return;
       }
       if (this.currentModal) {
-        if (e.key === 'Escape') this.closeModal();
+        // The entry class pick is permanent; Escape must not dismiss it.
+        if (e.key === 'Escape' && this.currentModal.view !== 'classSelect') {
+          this.closeModal();
+        }
         return;
       }
       const code = resolveCode(e);
