@@ -148,6 +148,13 @@
 - الملفات: `docs/NEW-ASSET-PACKS.md` (جديد).
 - الحالة: ✅ التحليل كمل؛ ⏸️ النسخ لـ`public/` وربطهم كيتسنى موافقة المستخدم.
 
+### opencode — إدخال المينوتور والوعل + مختبر المخلوقات
+- القرار: حسب اختيار المستخدم ("أخف حاجة")، دخلنا غير المينوتور والوعل دابا؛ التنين وNPCs وprops تأجّلو للمرحلة 5.
+- النتيجة: نسخ `minotaur-base.glb` و`alpine-ibex-base.glb` لـ`public/assets/creatures/` مع `LICENSE-polyfork.txt` (CC BY 4.0). صفحة `lab/creatures.html` كتحمّل الجوج: المينوتور كيتحرك بـ`combat.json` (22 عظمة، 4,955 مثلث، toggle للفأس)، والوعل بـclips المدمجين (26 عظمة، 2,844 مثلث).
+- التحقق: `tsc` ناجح؛ **33/33 clip** على المينوتور بلا أخطاء console؛ الوعل Idle/Walk/Run كيخدمو؛ الجوج كيبانو مزيان فـ3D.
+- الملفات: `public/assets/creatures/*`، `lab/creatures.html`، `lab/creatures.ts`، تحديث `docs/NEW-ASSET-PACKS.md`.
+- الحالة: ✅ واجد للاستعمال فـ المرحلة 4/5 (أعداء/حيوانات).
+
 ---
 
 ## قرارات مفتوحة (مازال ما تحسمتش)
