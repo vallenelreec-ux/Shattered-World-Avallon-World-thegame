@@ -351,6 +351,7 @@ export type ModalView =
   | { view: 'quests' }
   | { view: 'skills' }
   | { view: 'settings' }
+  | { view: 'classSelect' }
   | { view: 'weaponPicker' }
   | { view: 'npc'; arg: NpcId }
   | { view: 'classTrial' };

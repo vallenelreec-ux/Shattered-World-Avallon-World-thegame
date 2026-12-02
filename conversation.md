@@ -176,6 +176,17 @@
 - الملفات: `docs/performance/pc-run-post-refactor-{1,2,3}.json`، `docs/performance/CAPTURE-POST-REFACTOR-2026-12-02.md`، `lab/benchmark.html`.
 - الحالة: ✅ PC post-refactor؛ ⏳ Android 3×60s كيتسنى الهاتف الحقيقي.
 
+### opencode — اختيار الفئة عند الدخول (2026-12-02)
+- القرار: حسب اختيار المستخدم، ربطنا الفئات الـ3 باللعبة الحالية: اللاعب كيختار فئتو أول ما يدخل، والاختيار نهائي فـ الحفظ.
+- النتيجة:
+  - مودال `classSelect` بـ3 كاردات (فارس/قاتل/ساحر) مع السلاح والمكافآت والـUltimate، ومقفول بلا إغلاق.
+  - `store.chooseStartingClass()` بلا شرط المستوى 20: كيثبّت `playerClass` + `weaponType` + `classGear` + `respecSkills`.
+  - `FikitHeroSkin` فـ `fikitHero.ts`: موديل/سلاح/backpack/scale لكل فئة بدل `human-warrior` الثابت.
+  - `IslandEngine.syncHeroSkin()` كيعاود يركّب الموديل ملي كتتبدّل الفئة، مع token باش يتلغى التحميل القديم.
+- التحقق: `tsc` ✅، `build` ✅، `verify:zones` ✅ (2,812 خلية)؛ الفئات 3/3 كيحمّلو الـGLB الصحيح وكيثبتو بعد reload؛ HUD والمهارات والمانا كيتبدّلو؛ 0 console errors.
+- الملفات: `docs/CLASS-ENTRY.md`، `src/game/{types,store,fikitHero,IslandEngine}.ts`، `src/components/GameModal.tsx`.
+- الحالة: ✅ slice ديال Phase 3 واجد؛ ⏳ clips القتال مازال؛ ⏳ Android 3×60s كيتسنى الهاتف.
+
 ---
 
 ## قرارات مفتوحة (مازال ما تحسمتش)

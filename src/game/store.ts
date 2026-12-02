@@ -23,6 +23,7 @@ import {
   WEAPONS,
 } from './data';
 import { tItem, tProfession, tQuest, tr } from './i18n';
+import type { ClassId as PlayableClassId } from '../gameplay/classes';
 import type {
   ActiveSkillId,
   ClassId,
@@ -648,6 +649,32 @@ export class GameStore {
     this.state.equippedSkills = [...baseKit];
     this.save();
     this.notify();
+  }
+
+  /**
+   * Picks the permanent class at game entry (before any combat progression).
+   * Unlike `chooseClass`, this has no level requirement: a fresh adventurer
+   * must choose one of the three playable classes when the island loads.
+   */
+  public chooseStartingClass(classId: PlayableClassId): boolean {
+    if (this.state.playerClass !== 'adventurer') return false;
+
+    const cls = CLASSES.find((c) => c.id === classId);
+    if (!cls) return false;
+
+    this.state.playerClass = classId;
+    this.state.weaponType = cls.preferredWeapon;
+    this.state.weaponChosen = true;
+    this.state.eq.classGear = true;
+    this.respecSkills();
+
+    this.onWeaponChanged?.();
+    this.say(
+      `اخترت فئة ${cls.name} (${cls.resourceLabel}) — ${cls.weaponName} ومهارات الفئة جاهزة.`
+    );
+    this.save();
+    this.notify();
+    return true;
   }
 
   public chooseClass(classId: Exclude<ClassId, 'adventurer'>): boolean {

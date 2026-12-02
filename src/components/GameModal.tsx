@@ -45,6 +45,7 @@ import {
   tSkill,
   tWeapon,
 } from '../game/i18n';
+import { CLASSES as PLAYABLE_CLASSES } from '../gameplay/classes';
 import type { IslandEngine } from '../game/IslandEngine';
 import type { GameStore } from '../game/store';
 import type {
@@ -135,7 +136,10 @@ export const GameModal: React.FC<GameModalProps> = ({
     title = tr(lang, 'المهارات ونقاط التطوير', 'Skills & Professions');
   else if (modal.view === 'settings')
     title = tr(lang, 'الإعدادات', 'Settings');
-  else if (modal.view === 'weaponPicker') {
+  else if (modal.view === 'classSelect') {
+    title = tr(lang, 'اختر فئتك', 'Choose Your Class');
+    wideModal = true;
+  } else if (modal.view === 'weaponPicker') {
     title = tr(lang, 'اختيار سلاح البداية', 'Choose Starter Weapon');
     wideModal = true;
   } else if (modal.view === 'npc') title = tNpc(lang, modal.arg).name;
@@ -149,13 +153,15 @@ export const GameModal: React.FC<GameModalProps> = ({
   const weaponDef = tWeapon(lang, save.weaponType || 'sword');
   const resourceLabel =
     hud.resourceKind === 'mana' ? tr(lang, 'مانا', 'Mana') : tr(lang, 'هالة', 'Aura');
+  // The entry class pick is permanent, so the modal cannot be dismissed.
+  const lockedModal = modal.view === 'classSelect';
 
   return (
     <div
       dir={isEn ? 'ltr' : 'rtl'}
       onPointerDown={(e) => {
         e.stopPropagation();
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !lockedModal) onClose();
       }}
       className="fixed inset-0 z-30 flex items-end justify-center bg-black/65 backdrop-blur-[2px] sm:items-center sm:p-4"
     >
@@ -167,14 +173,16 @@ export const GameModal: React.FC<GameModalProps> = ({
         {/* Header */}
         <header className="flex items-center justify-between border-b border-white/12 bg-[#0e1820]/80 px-4 py-3">
           <h2 className="text-base font-bold text-[#ffd45e]">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-white/75 transition hover:bg-white/10 hover:text-white"
-            aria-label={tr(lang, 'إغلاق', 'Close')}
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {!lockedModal && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-white/75 transition hover:bg-white/10 hover:text-white"
+              aria-label={tr(lang, 'إغلاق', 'Close')}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </header>
 
         {/* Body */}
@@ -871,6 +879,89 @@ export const GameModal: React.FC<GameModalProps> = ({
                   </div>
                 );
               })()}
+            </div>
+          )}
+
+          {/* CLASS SELECT (GAME ENTRY — PERMANENT) */}
+          {modal.view === 'classSelect' && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-[#ffd45e]/35 bg-black/25 p-3 text-xs leading-relaxed text-white/85">
+                {tr(
+                  lang,
+                  'اختر فئتك قبل ما تبدا المغامرة. الاختيار نهائي فـ هاد الحفظ: كيحدد الموديل، السلاح، نقاط الصحة والهجوم، والمهارات اللي غادي تفتح.',
+                  'Choose your class before the adventure starts. This pick is permanent for this save: it sets your model, weapon, HP/ATK, and the skills you unlock.'
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                {PLAYABLE_CLASSES.map((meta) => {
+                  const cls = tClass(lang, meta.id);
+                  const description =
+                    lang === 'en' ? cls.identity : meta.description;
+                  return (
+                    <button
+                      key={meta.id}
+                      type="button"
+                      onClick={() => {
+                        if (store.chooseStartingClass(meta.id)) {
+                          engine?.refreshClassAccent();
+                          onClose();
+                        }
+                      }}
+                      className="group flex flex-col items-start rounded-xl border border-white/15 bg-black/30 p-3.5 text-start transition hover:-translate-y-0.5 hover:border-white/40 hover:bg-black/45"
+                      style={{ boxShadow: `inset 0 -2px 0 0 ${meta.accent}55` }}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-base font-extrabold text-white">
+                          <span className="text-2xl">{meta.icon}</span>
+                          <span style={{ color: meta.accent }}>{cls.name}</span>
+                        </span>
+                        <span
+                          className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                            meta.resource === 'mana'
+                              ? 'bg-[#43b9f5]/20 text-[#43b9f5]'
+                              : 'bg-[#ffb340]/20 text-[#ffb340]'
+                          }`}
+                        >
+                          {cls.resourceLabel}
+                        </span>
+                      </div>
+
+                      <p className="mt-2 text-xs font-semibold text-white/85">
+                        {lang === 'en' ? cls.identity : meta.tagline}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-snug text-white/65">
+                        {description}
+                      </p>
+
+                      <div className="mt-2.5 w-full space-y-1 border-t border-white/10 pt-2 text-[11px]">
+                        <div className="flex items-center gap-1 text-[#ffd45e]">
+                          <Swords className="h-3 w-3 shrink-0" />
+                          <span>{cls.weaponName}</span>
+                        </div>
+                        <div className="text-white/80 tabular-nums">
+                          +{cls.hpBonus} {tr(lang, 'صحة', 'HP')} · +{cls.atkBonus}{' '}
+                          {tr(lang, 'هجوم', 'ATK')} · +{cls.defBonus}{' '}
+                          {tr(lang, 'دفاع', 'DEF')}
+                          {cls.speedBonus > 0
+                            ? ` · +${Math.round(cls.speedBonus * 100)}% ${tr(lang, 'سرعة', 'SPD')}`
+                            : ''}
+                        </div>
+                        <div className="text-white/60">
+                          {tr(lang, 'النهائية', 'Ultimate')}: {cls.ultimateName}
+                        </div>
+                      </div>
+
+                      <div
+                        className="mt-3 w-full rounded-lg py-1.5 text-center text-xs font-extrabold text-[#141008]"
+                        style={{ background: meta.accent }}
+                      >
+                        {tr(lang, `اختيار ${cls.name}`, `Choose ${cls.name}`)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 

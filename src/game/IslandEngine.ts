@@ -32,7 +32,11 @@ import {
 import { CombatVfxManager } from './vfx';
 import { MobaNameplate } from './nameplates';
 import { playSfx } from './sfx';
-import { attachFikitHero } from './fikitHero';
+import { attachFikitHero, type FikitHeroSkin } from './fikitHero';
+import {
+  CLASS_BY_ID as PLAYABLE_CLASS_BY_ID,
+  type ClassId as PlayableClassId,
+} from '../gameplay/classes';
 import {
   createIslandRuntimeManifest,
   downloadIslandRuntimeManifest,
@@ -235,6 +239,8 @@ export class IslandEngine {
   private scene!: THREE.Scene;
   private cam!: THREE.OrthographicCamera;
   private detachFikitHero: (() => void) | null = null;
+  private heroSkinKey: string | null = null;
+  private heroSkinToken = 0;
   private resizeObserver: ResizeObserver | null = null;
   private disposed = false;
   private runtimeManifestExporter?: () => Promise<unknown>;
@@ -484,11 +490,9 @@ export class IslandEngine {
       }).__AVALLON_RUN_ISLAND_BENCHMARK__ = benchmarkRunner;
     }
 
-    if (
-      !this.store.state.weaponChosen &&
-      this.store.state.playerClass === 'adventurer'
-    ) {
-      this.openModal({ view: 'weaponPicker' });
+    // The class is picked at game entry and is permanent for that save.
+    if (this.store.state.playerClass === 'adventurer') {
+      this.openModal({ view: 'classSelect' });
     }
   }
 
@@ -1103,9 +1107,61 @@ export class IslandEngine {
       this.hero.userData.setWeaponType(this.store.state.weaponType);
     }
     this.refreshClassAccent();
+    this.syncHeroSkin();
     this.resource =
       this.store.getResourceKind() === 'mana' ? this.store.getMaxResource() : 0;
     this.emitHud();
+  }
+
+  /** Model/weapon rig for the selected class; adventurer keeps the legacy hero. */
+  private resolveHeroSkin(): { key: string; skin: FikitHeroSkin } {
+    const cls = this.store.getClassDef();
+    const playable = cls
+      ? PLAYABLE_CLASS_BY_ID[cls.id as PlayableClassId]
+      : undefined;
+    if (playable) {
+      return {
+        key: playable.id,
+        skin: {
+          modelUrl: playable.modelUrl,
+          weaponNode: playable.weaponNode,
+          backpack: false,
+          scale: playable.scale,
+        },
+      };
+    }
+    return {
+      key: 'adventurer',
+      skin: {
+        modelUrl: '/assets/characters/human-warrior.glb',
+        backpack: true,
+        scale: 1,
+      },
+    };
+  }
+
+  /**
+   * (Re)attaches the animated hero skin for the current class. Safe to call
+   * before the first load and after a class pick; stale loads are discarded.
+   */
+  public syncHeroSkin(force = false): void {
+    if (!this.hero || !this.scene) return;
+    const { key, skin } = this.resolveHeroSkin();
+    if (!force && this.heroSkinKey === key) return;
+    this.heroSkinKey = key;
+    const token = ++this.heroSkinToken;
+    this.detachFikitHero?.();
+    this.detachFikitHero = null;
+    void attachFikitHero(
+      this.hero,
+      this.scene,
+      () => this.store.state.weaponType,
+      skin
+    ).then((detach) => {
+      if (!detach) return;
+      if (this.disposed || token !== this.heroSkinToken) detach();
+      else this.detachFikitHero = detach;
+    });
   }
 
   public triggerBasicAttack(explicitTarget?: WolfEntity): void {
@@ -3322,13 +3378,10 @@ export class IslandEngine {
     hero.rotation.y = Math.PI;
     scene.add(hero);
     this.hero = hero;
-    void attachFikitHero(hero, scene, () => this.store.state.weaponType).then(
-      (detach) => {
-        if (!detach) return;
-        if (this.disposed) detach();
-        else this.detachFikitHero = detach;
-      }
-    );
+    // An adventurer still has to pick a class; load the class rig after that.
+    if (this.store.state.playerClass !== 'adventurer') {
+      this.syncHeroSkin(true);
+    }
     this.heroPlate = new MobaNameplate(false);
     scene.add(this.heroPlate.sprite);
     this.refreshClassAccent();
@@ -5841,6 +5894,7 @@ export class IslandEngine {
       }
       this.runtimeManifestExporter = undefined;
     }
+    this.heroSkinToken += 1;
     this.detachFikitHero?.();
     this.detachFikitHero = null;
     this.vfx?.dispose();

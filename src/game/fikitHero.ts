@@ -16,6 +16,23 @@ import type { WeaponId } from './types';
 const HERO_URL = '/assets/characters/human-warrior.glb';
 const BACKPACK_URL = '/assets/characters/adventurer-backpack.glb';
 
+/** Visual configuration for one of the playable classes. */
+export interface FikitHeroSkin {
+  modelUrl: string;
+  /** Node that holds the baked class weapon; it is shown as-is. */
+  weaponNode?: string;
+  /** Attach the adventurer backpack (legacy hero only). */
+  backpack?: boolean;
+  /** Uniform scale on top of the model's native size. */
+  scale?: number;
+}
+
+const DEFAULT_SKIN: FikitHeroSkin = {
+  modelUrl: HERO_URL,
+  backpack: true,
+  scale: 1,
+};
+
 const ACTION_DURATION: Record<WarriorActionType, number> = {
   slash: 850,
   whirl: 1700,
@@ -59,29 +76,39 @@ type Locomotion = 'idle' | 'walk' | 'run';
 export async function attachFikitHero(
   hero: WarriorRig,
   scene: THREE.Scene,
-  getWeapon: () => WeaponId
+  getWeapon: () => WeaponId,
+  skin: FikitHeroSkin = DEFAULT_SKIN
 ): Promise<(() => void) | null> {
   try {
-    const gltf = await load(HERO_URL);
+    const gltf = await load(skin.modelUrl);
     const model = gltf.scene;
     prepare(model);
+    model.scale.setScalar(skin.scale ?? 1);
 
     // The pack is cosmetic; a load failure must not block the hero skin.
-    try {
-      const packGltf = await load(BACKPACK_URL);
-      const pack = packGltf.scene;
-      pack.position.set(0, 0.92, -0.34);
-      // Pack flap faces +Z; a character's back faces -Z.
-      pack.rotation.y = Math.PI;
-      prepare(pack);
-      model.add(pack);
-    } catch {
-      /* keep the adventurer without the backpack */
+    if (skin.backpack) {
+      try {
+        const packGltf = await load(BACKPACK_URL);
+        const pack = packGltf.scene;
+        pack.position.set(0, 0.92, -0.34);
+        // Pack flap faces +Z; a character's back faces -Z.
+        pack.rotation.y = Math.PI;
+        prepare(pack);
+        model.add(pack);
+      } catch {
+        /* keep the adventurer without the backpack */
+      }
     }
 
     const heldSword = model.getObjectByName('attach-held-arming-sword');
     const heldShield = model.getObjectByName('attach-held-round-wooden-shield');
     const applyWeapon = (weapon: WeaponId) => {
+      // A class model ships its own permanently anchored weapon.
+      if (skin.weaponNode) {
+        const classWeapon = model.getObjectByName(skin.weaponNode);
+        if (classWeapon) classWeapon.visible = true;
+        return;
+      }
       const sword = weapon === 'sword';
       if (heldSword) heldSword.visible = sword;
       if (heldShield) heldShield.visible = sword;
