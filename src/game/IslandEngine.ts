@@ -33,8 +33,23 @@ import { CombatVfxManager } from './vfx';
 import { MobaNameplate } from './nameplates';
 import { playSfx } from './sfx';
 import { attachFikitHero } from './fikitHero';
+import {
+  createIslandRuntimeManifest,
+  downloadIslandRuntimeManifest,
+  registerRuntimePlacement,
+} from './islandRuntimeManifest';
+import { createIslandBenchmarkRecorder, type IslandBenchmarkOptions } from './islandBenchmark';
 import { makeId, resetIdCounter } from './ids';
 import { tClass, tItem, tNpc, tr } from './i18n';
+import { ENEMY_STATS, type EnemyKind } from '../gameplay/enemies/stats';
+import {
+  edgeRadius,
+  insideBuildingAt,
+  insideIslandAt,
+  isSandAt,
+  regionAt,
+  zoneAt,
+} from '../world/islandGeography';
 import type { GameStore } from './store';
 import type {
   ActiveSkillId,
@@ -87,142 +102,6 @@ interface UsableTarget {
   indoor: boolean;
 }
 
-type EnemyKind = 'wolf' | 'goblin' | 'golem' | 'boss_golem' | 'stag';
-
-const ENEMY_STATS: Record<
-  EnemyKind,
-  {
-    name: string;
-    nameEn: string;
-    minLevel: number;
-    maxLevel: number;
-    baseHp: number;
-    hpPerLvl: number;
-    baseDef: number;
-    defPerLvl: number;
-    xp: number;
-    xpPerLvl: number;
-    scale: number;
-    speed: number;
-    baseDmg: number;
-    heavyDmg: number;
-    dmgPerLvl: number;
-    reach: number;
-    barY: number;
-    respawnMs: number;
-    aggroRadius: number;
-    passive?: boolean;
-    isBoss?: boolean;
-  }
-> = {
-  wolf: {
-    name: 'ذئب الظل',
-    nameEn: 'Shadow Wolf',
-    minLevel: 1,
-    maxLevel: 3,
-    baseHp: 65,
-    hpPerLvl: 32,
-    baseDef: 2,
-    defPerLvl: 2,
-    xp: 28,
-    xpPerLvl: 8,
-    scale: 0.35,
-    speed: 0.0046,
-    baseDmg: 10,
-    heavyDmg: 16,
-    dmgPerLvl: 3,
-    reach: 1.6,
-    barY: 2.1,
-    respawnMs: 30000,
-    aggroRadius: 5.8,
-  },
-  goblin: {
-    name: 'غوبلين الغابة',
-    nameEn: 'Forest Goblin',
-    minLevel: 3,
-    maxLevel: 7,
-    baseHp: 135,
-    hpPerLvl: 42,
-    baseDef: 6,
-    defPerLvl: 2,
-    xp: 42,
-    xpPerLvl: 7,
-    scale: 0.44,
-    speed: 0.0044,
-    baseDmg: 17,
-    heavyDmg: 25,
-    dmgPerLvl: 3.5,
-    reach: 1.75,
-    barY: 2.45,
-    respawnMs: 32000,
-    aggroRadius: 6.4,
-  },
-  golem: {
-    name: 'غوليم الحمم',
-    nameEn: 'Lava Golem',
-    minLevel: 10,
-    maxLevel: 10,
-    baseHp: 480,
-    hpPerLvl: 0,
-    baseDef: 22,
-    defPerLvl: 0,
-    xp: 110,
-    xpPerLvl: 0,
-    scale: 0.64,
-    speed: 0.0031,
-    baseDmg: 42,
-    heavyDmg: 58,
-    dmgPerLvl: 0,
-    reach: 2.2,
-    barY: 3.1,
-    respawnMs: 42000,
-    aggroRadius: 6.8,
-  },
-  boss_golem: {
-    name: 'ملك الحمم',
-    nameEn: 'Elder Lava Golem',
-    minLevel: 15,
-    maxLevel: 15,
-    baseHp: 1450,
-    hpPerLvl: 0,
-    baseDef: 30,
-    defPerLvl: 0,
-    xp: 350,
-    xpPerLvl: 0,
-    scale: 0.98,
-    speed: 0.0032,
-    baseDmg: 58,
-    heavyDmg: 78,
-    dmgPerLvl: 0,
-    reach: 2.6,
-    barY: 4.35,
-    respawnMs: 60000,
-    aggroRadius: 8.5,
-    isBoss: true,
-  },
-  stag: {
-    name: 'غزال السهول',
-    nameEn: 'Plains Stag',
-    minLevel: 1,
-    maxLevel: 2,
-    baseHp: 45,
-    hpPerLvl: 15,
-    baseDef: 1,
-    defPerLvl: 1,
-    xp: 18,
-    xpPerLvl: 4,
-    scale: 0.65,
-    speed: 0.0054,
-    baseDmg: 0,
-    heavyDmg: 0,
-    dmgPerLvl: 0,
-    reach: 1.5,
-    barY: 2.15,
-    respawnMs: 28000,
-    aggroRadius: 0,
-    passive: true,
-  },
-};
 
 interface WolfEntity {
   id: string;
@@ -358,6 +237,9 @@ export class IslandEngine {
   private detachFikitHero: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private disposed = false;
+  private runtimeManifestExporter?: () => Promise<unknown>;
+  private benchmarkRecorder?: ReturnType<typeof createIslandBenchmarkRecorder>;
+  private benchmarkRunner?: (options?: IslandBenchmarkOptions) => Promise<unknown>;
 
   private hero!: WarriorRig;
   private heroPlate!: MobaNameplate;
@@ -575,12 +457,129 @@ export class IslandEngine {
 
     this.initScene();
 
+    if (import.meta.env.DEV && this.scene) {
+      const exporter = async () => {
+        const manifest = await createIslandRuntimeManifest({
+          scene: this.scene,
+          seed: 11,
+          islandIndex: this.islandIndex,
+          edge: (angle) => this.edge(angle),
+          classify: (x, z) => zoneAt(x, z),
+          anchors: this.getRuntimeManifestAnchors(),
+          entities: this.getRuntimeManifestEntities(),
+        });
+        downloadIslandRuntimeManifest(manifest);
+        return manifest;
+      };
+      this.runtimeManifestExporter = exporter;
+      (window as Window & { __AVALLON_EXPORT_ISLAND_MANIFEST__?: typeof exporter })
+        .__AVALLON_EXPORT_ISLAND_MANIFEST__ = exporter;
+
+      this.benchmarkRecorder = createIslandBenchmarkRecorder(this.renderer);
+      const benchmarkRunner = (options?: IslandBenchmarkOptions) =>
+        this.benchmarkRecorder!.run(options);
+      this.benchmarkRunner = benchmarkRunner;
+      (window as Window & {
+        __AVALLON_RUN_ISLAND_BENCHMARK__?: typeof benchmarkRunner;
+      }).__AVALLON_RUN_ISLAND_BENCHMARK__ = benchmarkRunner;
+    }
+
     if (
       !this.store.state.weaponChosen &&
       this.store.state.playerClass === 'adventurer'
     ) {
       this.openModal({ view: 'weaponPicker' });
     }
+  }
+
+  private getRuntimeManifestAnchors() {
+    return [
+      { id: 'beach_spawn', type: 'spawn', x: BEACH.x, z: BEACH.z },
+      { id: 'campfire', type: 'landmark', x: BEACH.x + 3, z: BEACH.z - 1 },
+      { id: 'elder', type: 'npc', x: NPCS.elder.x, z: NPCS.elder.z },
+      { id: 'farm', type: 'landmark', x: FARM.x, z: FARM.z },
+      { id: 'house', type: 'building', x: FARM.x - 4, z: FARM.z - 7 },
+      { id: 'house_door', type: 'entrance', x: FARM.x - 4, z: FARM.z - 7 + 4.3 },
+      { id: 'room', type: 'interior_anchor', x: ROOM.x, z: ROOM.z },
+      { id: 'room_door', type: 'interior_entrance', x: ROOM.x + 1, z: ROOM.z + 3.2 },
+      { id: 'well', type: 'landmark', x: FARM.x + 6, z: FARM.z + 2 },
+      { id: 'farm_gate', type: 'entrance', x: FARM.x + 1, z: FARM.z + 15 },
+      { id: 'salem', type: 'npc', x: NPCS.salem.x, z: NPCS.salem.z },
+      { id: 'arthur', type: 'npc', x: NPCS.arthur.x, z: NPCS.arthur.z },
+      { id: 'volcano', type: 'landmark', x: VOLCANO.x, z: VOLCANO.z },
+    ];
+  }
+
+  private getRuntimeManifestEntities() {
+    const classify = (x: number, z: number) => zoneAt(x, z);
+    const vector = (v: THREE.Vector3) => ({ x: v.x, y: v.y, z: v.z });
+    const euler = (v: THREE.Euler) => ({ x: v.x, y: v.y, z: v.z });
+    const scale = (v: THREE.Vector3) => ({ x: v.x, y: v.y, z: v.z });
+    const trees = this.trees.map((tree) => ({
+      id: tree.id,
+      type: 'tree',
+      position: { x: tree.g.position.x, y: tree.g.position.y, z: tree.g.position.z },
+      rotation: euler(tree.g.rotation),
+      scale: scale(tree.g.scale),
+      region: classify(tree.x, tree.z),
+      properties: {
+        treeType: tree.type,
+        resource: TREE_TYPES[tree.type].woodItem,
+        tier: TREE_TYPES[tree.type].tier,
+        requiredLevel: TREE_TYPES[tree.type].requiredLevel,
+        hp: TREE_TYPES[tree.type].hp,
+        currentHp: tree.hp,
+        radius: tree.r,
+        depleted: Boolean(tree.down),
+      },
+    }));
+    const resources = this.nodes.map((node) => ({
+      id: node.id,
+      type: node.kind === 'herb' ? 'herb' : 'resource-node',
+      position: { x: node.m.position.x, y: node.m.position.y, z: node.m.position.z },
+      rotation: euler(node.m.rotation),
+      scale: scale(node.m.scale),
+      region: classify(node.x, node.z),
+      properties: {
+        nodeKind: node.kind,
+        resource: node.res,
+        hp: node.hp,
+        radius: node.r,
+        depleted: Boolean(node.down),
+      },
+    }));
+    const enemies = this.wolves.map((enemy) => ({
+      id: enemy.id,
+      type: 'enemy',
+      position: { x: enemy.home.x, y: 0, z: enemy.home.z },
+      runtimePosition: vector(enemy.m.position),
+      rotation: euler(enemy.m.rotation),
+      scale: scale(enemy.m.scale),
+      region: classify(enemy.home.x, enemy.home.z),
+      properties: {
+        enemyKind: enemy.kind,
+        level: enemy.level,
+        maxHp: enemy.maxHp,
+        currentHp: enemy.hp,
+        homePositionIsPlacement: true,
+      },
+    }));
+    const npcs = this.npcs.map(({ id, rig }) => ({
+      id: `npc:${id}`,
+      type: 'npc',
+      position: vector(rig.position),
+      rotation: euler(rig.rotation),
+      scale: scale(rig.scale),
+      region: classify(rig.position.x, rig.position.z),
+    }));
+    const lava = this.lavaPools.map((pool) => ({
+      id: pool.id,
+      type: 'lava-pool',
+      position: { x: pool.x, y: 0, z: pool.z },
+      region: classify(pool.x, pool.z),
+      properties: { radius: pool.r },
+    }));
+    return [...trees, ...resources, ...enemies, ...npcs, ...lava];
   }
 
   public setMinimapCanvas(canvas: HTMLCanvasElement | null): void {
@@ -2017,35 +2016,24 @@ export class IslandEngine {
   }
 
   private edge(a: number): number {
-    return (
-      55 / Math.pow(Math.cos(a) ** 4 + Math.sin(a) ** 4, 0.25) +
-      Math.sin(a * 5) * 2.2 +
-      Math.sin(a * 11 + 1) * 1.2
-    );
+    return edgeRadius(a);
   }
 
   private insideIsland(x: number, z: number, m: number): boolean {
-    return Math.hypot(x, z) < this.edge(Math.atan2(z, x)) - m;
+    return insideIslandAt(x, z, m);
   }
 
   /** Check if position is within a building/indoor area boundary. */
   private insideBuilding(x: number, z: number, margin: number = 0): boolean {
-    // House is at FARM.x - 4, FARM.z - 7 with size ~9x6
-    const hx = FARM.x - 4;
-    const hz = FARM.z - 7;
-    const hw = 9;  // house width
-    const hl = 6;  // house length
-    return Math.abs(x - hx) < hw / 2 + margin && Math.abs(z - hz) < hl / 2 + margin;
+    return insideBuildingAt(x, z, margin);
   }
 
   private isSand(x: number, z: number): boolean {
-    return !this.insideIsland(x, z, 5) || Math.hypot(x - BEACH.x, z - BEACH.z) < 9;
+    return isSandAt(x, z);
   }
 
   private regionOf(x: number, z: number): RegionId {
-    const u = x + Math.sin(z * 0.17) * 3;
-    const v = z + Math.sin(x * 0.15) * 3;
-    return v > 0 ? (u < 0 ? 'forest' : 'plains') : u < 0 ? 'farm' : 'volcano';
+    return regionAt(x, z);
   }
 
   /** Validate that a position is safe for indoor/outdoor transition. */
@@ -2081,11 +2069,9 @@ export class IslandEngine {
   }
 
   private emitHud(): void {
-    const zone: RegionId = this.indoors
-      ? 'house'
-      : this.isSand(this.hero.position.x, this.hero.position.z)
-      ? 'beach'
-      : this.regionOf(this.hero.position.x, this.hero.position.z);
+    const zone = zoneAt(this.hero.position.x, this.hero.position.z, this.indoors);
+    const region: RegionId =
+      zone === 'outside' ? regionAt(this.hero.position.x, this.hero.position.z) : zone;
     const counts = this.store.getQuestSummaryCounts();
     const maxRes = this.store.getMaxResource();
     this.onHudUpdate({
@@ -2099,7 +2085,7 @@ export class IslandEngine {
       dead: this.dead > 0,
       hurtOpacity: Math.max(0, this.hurt / 350),
       indoors: this.indoors,
-      region: zone,
+      region,
       hint: this.hintText,
       fastMode: this.fastMode,
       skillCooldowns: { ...this.skillCooldowns },
@@ -3126,7 +3112,8 @@ export class IslandEngine {
       geo: THREE.BufferGeometry,
       count: number,
       test: (x: number, z: number) => boolean,
-      still = false
+      still = false,
+      runtimePlacementType = 'unclassified'
     ) => {
       const cells = new Map<string, THREE.Matrix4[]>();
       const d = new THREE.Object3D();
@@ -3154,6 +3141,12 @@ export class IslandEngine {
         );
         const mesh = new THREE.InstancedMesh(g, mat, list.length);
         list.forEach((m, k) => mesh.setMatrixAt(k, m));
+        if (import.meta.env.DEV) {
+          registerRuntimePlacement(mesh, {
+            id: `scatter:${runtimePlacementType}:${key}`,
+            type: runtimePlacementType,
+          });
+        }
         mesh.receiveShadow = true;
         scene.add(mesh);
       }
@@ -3202,9 +3195,9 @@ export class IslandEngine {
     const woods = (x: number, z: number) =>
       this.regionOf(x, z) === 'forest' && free(x, z);
 
-    scatter(tuft(7, 0.36, 0.035, 0.55, 0.1, [0x7fc24e, 0x5f9e3c, 0x8fcf58]), 1900, grassy);
-    scatter(tuft(9, 0.5, 0.035, 1.05, 0.25, [0xf4ee8a, 0xd8e66c, 0xfff59a, 0xc4da62]), 1700, plain);
-    scatter(tuft(9, 0.75, 0.13, 0.6, 0.45, [0x3f8f3a, 0x55a845, 0x2f7a35]), 330, woods);
+    scatter(tuft(7, 0.36, 0.035, 0.55, 0.1, [0x7fc24e, 0x5f9e3c, 0x8fcf58]), 1900, grassy, false, 'grass-short');
+    scatter(tuft(9, 0.5, 0.035, 1.05, 0.25, [0xf4ee8a, 0xd8e66c, 0xfff59a, 0xc4da62]), 1700, plain, false, 'grass-plains');
+    scatter(tuft(9, 0.75, 0.13, 0.6, 0.45, [0x3f8f3a, 0x55a845, 0x2f7a35]), 330, woods, false, 'grass-forest');
     scatter(
       merge([
         [blob(0.45), 0x3f8636, 0, 0.3],
@@ -3216,7 +3209,8 @@ export class IslandEngine {
       ]),
       170,
       (x, z) => woods(x, z) || (plain(x, z) && rand() < 0.3),
-      true
+      true,
+      'berry-bush'
     );
     scatter(
       merge([
@@ -3228,7 +3222,8 @@ export class IslandEngine {
       ]),
       120,
       woods,
-      true
+      true,
+      'forest-flower'
     );
     for (const [c, n] of [
       [0xf2e36b, 240],
@@ -3238,16 +3233,19 @@ export class IslandEngine {
       scatter(
         flower(c),
         n,
-        (x, z) => plain(x, z) || (c !== 0xa98be8 && grassy(x, z) && rand() < 0.25)
+        (x, z) => plain(x, z) || (c !== 0xa98be8 && grassy(x, z) && rand() < 0.25),
+        false,
+        `flower-${c.toString(16)}`
       );
     }
     scatter(
       merge([[ico(0.12), 0x2b2626, 0, 0.04]]),
       260,
       (x, z) => this.regionOf(x, z) === 'volcano' && free(x, z),
-      true
+      true,
+      'volcanic-rubble'
     );
-    scatter(merge([[ico(0.1), 0xf3ead7, 0, 0.04]]), 220, (x, z) => this.isSand(x, z), true);
+    scatter(merge([[ico(0.1), 0xf3ead7, 0, 0.04]]), 220, (x, z) => this.isSand(x, z), true, 'beach-pebbles');
 
     // Healing herbs
     const herbParts: MergePart[] = [];
@@ -3974,6 +3972,13 @@ export class IslandEngine {
       const x = FARM.x - 12.4 + col * 2.1;
       const z = FARM.z + 1 + r * 2.1;
       const soil = add(box(1.8, 0.14, 1.8), x, z, { y: 0.05, mat: soilLocked });
+      if (import.meta.env.DEV) {
+        registerRuntimePlacement(soil, {
+          id: `plot-${i}`,
+          type: 'farm-plot',
+          properties: { index: i, column: col, row: r },
+        });
+      }
       soil.castShadow = false;
       for (const d of [-0.45, 0, 0.45]) {
         const f = new THREE.Mesh(box(1.6, 0.06, 0.2), soil.material);
@@ -5723,11 +5728,9 @@ export class IslandEngine {
       }
 
       // Region check & Visit event
-      const zone: RegionId = this.indoors
-        ? 'house'
-        : this.isSand(hero.position.x, hero.position.z)
-        ? 'beach'
-        : this.regionOf(hero.position.x, hero.position.z);
+      const zoneId = zoneAt(hero.position.x, hero.position.z, this.indoors);
+      const zone: RegionId =
+        zoneId === 'outside' ? this.regionOf(hero.position.x, hero.position.z) : zoneId;
       if (zone !== this.lastRegion) {
         this.lastRegion = zone;
         this.store.recordEvent('visit', zone, 1);
@@ -5804,6 +5807,7 @@ export class IslandEngine {
       sun.target.position.copy(h);
 
       this.renderer.render(scene, cam);
+      this.benchmarkRecorder?.recordFrame(t);
 
       this.hudEmitTimer += dt;
       if (this.hudEmitTimer >= 100) {
@@ -5817,6 +5821,26 @@ export class IslandEngine {
 
   public dispose(): void {
     this.disposed = true;
+    this.benchmarkRecorder?.dispose();
+    this.benchmarkRecorder = undefined;
+    if (this.benchmarkRunner) {
+      const devWindow = window as Window & {
+        __AVALLON_RUN_ISLAND_BENCHMARK__?: (options?: IslandBenchmarkOptions) => Promise<unknown>;
+      };
+      if (devWindow.__AVALLON_RUN_ISLAND_BENCHMARK__ === this.benchmarkRunner) {
+        delete devWindow.__AVALLON_RUN_ISLAND_BENCHMARK__;
+      }
+      this.benchmarkRunner = undefined;
+    }
+    if (this.runtimeManifestExporter) {
+      const devWindow = window as Window & {
+        __AVALLON_EXPORT_ISLAND_MANIFEST__?: () => Promise<unknown>;
+      };
+      if (devWindow.__AVALLON_EXPORT_ISLAND_MANIFEST__ === this.runtimeManifestExporter) {
+        delete devWindow.__AVALLON_EXPORT_ISLAND_MANIFEST__;
+      }
+      this.runtimeManifestExporter = undefined;
+    }
     this.detachFikitHero?.();
     this.detachFikitHero = null;
     this.vfx?.dispose();

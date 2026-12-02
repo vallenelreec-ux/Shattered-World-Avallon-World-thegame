@@ -155,14 +155,34 @@
 - الملفات: `public/assets/creatures/*`، `lab/creatures.html`، `lab/creatures.ts`، تحديث `docs/NEW-ASSET-PACKS.md`.
 - الحالة: ✅ واجد للاستعمال فـ المرحلة 4/5 (أعداء/حيوانات).
 
+### opencode — Phase 0: Refactor + Zones (2026-12-02)
+- القرار: تنفيذ الشق ديال refactor + Zones من Phase 0 بطلب صريح من المستخدم، بلا تبديل فـ الجغرافيا ولا RNG.
+- النتيجة:
+  - `src/world/islandGeography.ts`: outline/sand/regions/`zoneAt` — مصدر واحد بدل النسخ inline.
+  - `src/world/zones.ts`: 6 zones (beach/forest/plains/farm/volcano/house) + danger/terrain + 13 landmark + bounds.
+  - `src/gameplay/enemies/stats.ts`: `ENEMY_STATS` + `EnemyKind` منقولين بلا أي تبديل.
+  - `IslandEngine` ولّى كيستعمل wrappers على نفس الدوال؛ ما تبدلش حتى call order.
+- التحقق:
+  - `npm run verify:zones` → outline delta `1.42e-14`، **2,812/2,812 خلية**، **13/13 anchor**، 0 اختلاف.
+  - manifest diff قبل/بعد → `match`، **5,270 instanced** مطابقين، **421 entity** بنفس IDs/home، **7,346 placement** بلا حذف/زيادة.
+  - `npx tsc --noEmit` ✅.
+- الملفات: `src/world/*`، `src/gameplay/enemies/stats.ts`، `src/game/IslandEngine.ts`، `scripts/verify-zones.ts`، `scripts/compare-island-manifests.mjs`، `docs/ZONES.md`، `docs/REFACTOR-PHASE0.md`، `package.json`.
+- الحالة: ✅ geography + enemies + zones؛ ⏳ إعادة كتابة `initScene` مؤجلة لـPhase 2.
+
+### opencode — Phase 0: قياس بعد الـ refactor + منصة Android
+- القرار: 3 جولات PC نظيفة بعد الـ refactor + تجهيز صفحة قياس للهاتف.
+- النتيجة: **44.99 / 44.90 / 46.30 FPS**، median 16.7 ms، p95 33.4 ms فـ الثلاثة، draw calls 342–361، triangles ~401k. المقارنة مع baseline قبل الـ refactor: p95/median/draw calls نفسهم → **بلا regression**.
+- Android: ما كاينش هاتف موصول (`adb devices` خاوي)، فما كاينش قياس حقيقي. الصفحة `lab/benchmark.html` واجدة: كتشغّل 3×60s أوتوماتيكياً، كتخبّي الـ panel أثناء القياس، وكتنزّل JSON واحد.
+- الملفات: `docs/performance/pc-run-post-refactor-{1,2,3}.json`، `docs/performance/CAPTURE-POST-REFACTOR-2026-12-02.md`، `lab/benchmark.html`.
+- الحالة: ✅ PC post-refactor؛ ⏳ Android 3×60s كيتسنى الهاتف الحقيقي.
+
 ---
 
 ## قرارات مفتوحة (مازال ما تحسمتش)
 
 | القرار | الخيارات | المسؤول |
 |---|---|---|
-| قياس Android | 3×60s على الهاتف | المستخدم |
-| محتوى التنين/المينوتور | نشملوهم دابا ولا نخلّيوهم للمرحلة 5 | المستخدم |
+| قياس Android على الهاتف | حل `http://<ip>:3000/lab/benchmark.html` ودوس البدء | المستخدم |
 
 **محسوم:** الفئات (فارس/قاتل/ساحر)، القوس (تحيّد)، موديل الساحر (`human-mage`)، شاشة الاختيار (3 كاردات)، أصول Fikit، ودعم العربية والإنجليزية.
 

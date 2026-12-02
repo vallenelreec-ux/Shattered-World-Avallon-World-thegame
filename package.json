@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "verify:zones": "tsx scripts/verify-zones.ts",
+    "verify:manifest": "node scripts/compare-island-manifests.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
