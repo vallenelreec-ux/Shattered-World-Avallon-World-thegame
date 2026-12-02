@@ -106,14 +106,10 @@ https://polyfork.dev/cdn/anim-<slug>.json     # مثال: anim-sword-attack.json
 **أخرى**
 `Agree` · `Head shake` · `Dance` · `Hip hop` · `Thriller` · `Laughing` · `Sitting` · `Sit down` · `Stand up` · `Eating` · `Drinking` · `Drunk idle` · `Harvesting` · `Planting` · `Watering` · `Chopping wood` · `Fixing` · `Pick up` · `Interact` · `Opening` · `Holding torch` · `Holding lantern` · `Swimming` · `Treading water` · `Ride` · `Driving` · `Phone call` · `Pistol *` · `Zombie attack/idle/walk` · `Twist` · `Arms folded` · `Leaning on rail` · `Calling from rail` · `Walk formal` · `Walk carrying` · `Pushing`
 
-### ⚠️ القوس
-ما كاينش `Bow shoot` / `Bow notch` فـ `clips.json`.
-الحلول:
-1. `Throw` كبديل (سحب + إطلاق) — سريع.
-2. تحميل UAL1 من itch.io (مجاني CC0) وأخذ `Bow_Notch` + `Bow_Shoot` الحقيقيين.
-3. `Pistol aim` + `Pistol shoot` — وضعية تصويب ولكن ماشي قوس.
-
-**التوصية:** الخيار 2 إلا بغينا القوس يبان مزيان.
+### ⚠️ القوس — محسوم: ما كاينش فئة قوس دابا
+ما كاينش `Bow shoot` / `Bow notch` فـ `clips.json`، وتجربة `Throw` على `elf-hunter` طلعات بحال رمي ماشي سحب قوس.
+**القرار (2026-12-02):** الفئة الثانية ولّات **القاتل** بـ`Throw` (خنجر مرمي) — طبيعي وما كيحتاجش clips جداد.
+إلا رجعنا للقوس من بعد: الخيار الأنظف هو UAL1 (`Bow_Notch` + `Bow_Shoot`) ولا UAL Pro.
 
 ---
 
@@ -179,41 +175,45 @@ https://polyfork.dev/cdn/anim-<slug>.json     # مثال: anim-sword-attack.json
 
 ---
 
-## 8. الفئات الثلاث (المقترح)
+## 8. الفئات الثلاث (المعتمد — 2026-12-02)
 
-| | 🛡️ الفارس | 🏹 الصياد | 🔮 الساحر |
+| | 🛡️ الفارس | 🗡️ القاتل | 🔮 الساحر |
 |---|---|---|---|
-| **الموديل** | `human-knight.glb` | `elf-hunter.glb` | `hooded-staff-acolyte.glb` |
-| **السلاح** | سيف + درع طائرة ورقية | قوس + سهم | عصا متعرّجة |
-| **المورد** | هالة (Aura) | هالة (Aura) | مانا (Mana) |
-| **HP** | 140 | 100 | 85 |
-| **ATK** | 12 | 14 | 16 (سحري) |
+| **الموديل** | `human-knight.glb` | `human-assassin.glb` | `human-mage.glb` |
+| **السلاح** | سيف + درع طائرة ورقية | خنجر (`stiletto-dagger`) + خناجر رمي | عصا (`magic-wand` / `living-wood-druid-staff`) |
+| **المورد** | هالة (Aura) | هالة (Aura) | هالة دابا، مانا من بعد |
+| **HP** | 140 | 95 | 85 |
+| **ATK** | 12 | 15 | 16 (سحري) |
 | **DEF** | 8 | 4 | 3 |
-| **السرعة** | 0.90× | 1.15× | 1.00× |
-| **الهجوم الأساسي** | `Sword slash A` | `Throw` / `Bow_Shoot` | `Spell cast` |
-| **الثقيل** | `Sword combo` | `Sword slash B` (سهم قوي) | `Spell cast` مكبّر |
-| **مهارة 1** | `Shield bash` | `Roll` (قفزة خلفية) | `Spell raise` + نار |
-| **مهارة 2** | `Sword block` | `Punch cross` (ركلة) | `Spell idle` (درع سحري) |
+| **السرعة** | 0.90× | 1.20× | 1.00× |
+| **الهجوم الأساسي** | `Sword slash A` | `Sword slash B` (خنجر) | `Spell cast` |
+| **الثقيل** | `Sword combo` | `Throw` (خنجر مرمي) | `Spell cast` مكبّر |
+| **مهارة 1** | `Shield bash` | `Roll` (تفادي) | `Spell raise` + نار |
+| **مهارة 2** | `Sword block` | `Punch cross` / `Kick` | `Spell idle` (درع سحري) |
 | **الموت** | `Death` | `Death` | `Death` |
 | **الإصابة** | `Hit chest` | `Hit head` | `Hit chest` |
 
 ### لماذا هاد التلاثة؟
-- كيغطّيو **الثلاثة أسلحة** اللي فالتصميم: سيف / قوس / عصا.
-- عندهم **الأنيميشن** المناسب فـ الـ 95 clip.
-- ستايل بصري متمايز: مدرّع / رشيق / غامض.
+- **القاتل كيحل مشكل القوس:** `Throw` ولا أنيميشن رمي خنجر طبيعي، بلا ما نستعملو قوس بلا clips.
+- كل فئة عندها **أنيميشن كامل** من الـ33 clip المحليين: سيف/درع، خنجر/رمي/تفادي، سحر.
+- ستايل بصري متمايز: مدرّع / رشيق خفيف / غامض.
+- الموديلات كلها Human بنفس الـ rig (22 عظمة) → نفس الـ mapping ونفس الـ scale.
+
+### الأصول المحلية
+`public/assets/characters/`: `human-knight.glb`، `human-assassin.glb`، `human-mage.glb`، `stiletto-dagger.glb`، `magic-wand.glb`، `living-wood-druid-staff.glb`.
 
 ---
 
 ## 9. خطة التنفيذ
 
 ### المرحلة 1 — الأساس
-- [ ] نسخ الموديلات: `human-knight.glb`, `elf-hunter.glb`, `hooded-staff-acolyte.glb`.
-- [ ] تحميل `clips.json` وتقطيع الـ clips المحتاجين → `public/assets/animations/combat.json`.
-- [ ] `src/game/anim/fikitAnim.ts`: تحميل + mapping + crossFade + in-place hips.
+- [x] نسخ الموديلات: `human-knight.glb`, `human-assassin.glb`, `human-mage.glb` + الأسلحة.
+- [x] تحميل `clips.json` وتقطيع الـ clips المحتاجين → `public/assets/animations/combat.json`.
+- [ ] `src/anim/fikitAnim.ts`: تحميل + mapping + crossFade + in-place hips.
 
 ### المرحلة 2 — الفئات
 - [ ] `ClassDef` فـ `types.ts`: id, name, model, weapon, stats, skills, clips.
-- [ ] شاشة اختيار الفئة عند الدخول (3 كاردات + معاينة 3D).
+- [ ] شاشة اختيار الفئة عند الدخول (3 كاردات).
 - [ ] ربط الفئة بالهيرو (الموديل + الإحصائيات + المهارات).
 
 ### المرحلة 3 — القتال

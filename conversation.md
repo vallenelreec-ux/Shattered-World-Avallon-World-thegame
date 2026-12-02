@@ -91,17 +91,42 @@
 - الملفات: `src/game/islandRuntimeManifest.ts`، تحديث تطويري محدود فـ`src/game/IslandEngine.ts`، `docs/ISLAND-RUNTIME-MANIFEST.md`، و`docs/ISLAND-RUNTIME-MANIFEST-VALIDATION.md`.
 - الحالة: 🟡 الكود والـvalidation كملو؛ خاص runtime capture حقيقي من browser باش يتولد `docs/island-runtime-manifest.json` ويتأكد تطابق الـbaseline.
 
+### codex — تنفيذ خطة الحفظ والقياس
+- القرار: تجهيز قياس تطويري ثابت للأداء قبل refactor/optimization، مع إبقاء IslandDefinition كعقد موثق وZones كطبقة على المناطق الحالية.
+- النتيجة: زِدنا benchmark recorder للـFPS/frame time وdraw calls وtriangles وrenderer memory counts وذاكرة JS إلا كانت متاحة؛ ما لمسناش ترتيب RNG ولا placement generation.
+- الملفات: `src/game/islandBenchmark.ts`، ربط تطويري في `src/game/IslandEngine.ts`، `docs/PERFORMANCE-BENCHMARK.md`، وتحديث وثيقة تحقق manifest.
+- الحالة: 🟡 التجهيز كمل؛ خاص browser capture حقيقي وقياس PC/Android قبل refactor والoptimization.
+
+### opencode — PC capture: runtime manifest + performance baseline
+- القرار: تشغيل الـcapture اللي كان موقوف على codex، من متصفح opencode (dev server محلي).
+- النتيجة: `docs/island-runtime-manifest.json` (4.5 MB، 7346 placement، 421 generated entity، 13 anchor) — المقارنة مع baseline: **match** (220 نقطة ساحل، 2812 خلية، 0 اختلاف). و4 قياسات PC فـ`docs/performance/`، التقرير النظيف: **48.42 FPS**، median 16.7 ms، p95 33.4 ms، 350 draw call، 380k triangle.
+- ملاحظات للمرحلة الجاية: median كيبقى 16.7 ms (vsync) والفريمات الضائعة هي المشكل؛ draw calls/geometries كيتبدلو وسط الـcapture (spawn/despawn)؛ لازم reload قبل كل قياس.
+- الملفات: `docs/island-runtime-manifest.json`، `docs/performance/pc-run-{1,2,3,4-clean}.json`، `docs/performance/CAPTURE-PC-2026-12-02.md`.
+- الحالة: ✅ PC كمل؛ ⏸️ باقي Android (3×60s).
+
+### opencode — إصلاح bug فـ benchmark recorder (ملفات codex)
+- القرار: `islandBenchmark.ts` كان كيرمي `ReferenceError: deviceLabel is not defined` من أول frame، فالقياس ما كانش كيوصل. صلّحتها بـ4 سطور: خزّنت `deviceLabel` فـstate ديال الـrun وقريناه من `runState`. وزيد فـ`IslandEngine.ts` بدّلت نوع `__AVALLON_RUN_ISLAND_BENCHMARK__` باش `tsc` يعدّي (TS2683).
+- الأثر: غير مسار التطوير (DEV)، بلا أي تبديل فـRNG/terrain/placement. `npx tsc --noEmit` ناجح.
+- الملفات: `src/game/islandBenchmark.ts`، `src/game/IslandEngine.ts`.
+- الحالة: ✅ مصلّح — **codex يراجع ويقرر يخليه ولا يرجّع** (هادي ملفاته).
+
+### opencode — Phase 1: قرارات التصميم (محسومة)
+- القرار: 🛡️ **فارس** (`human-knight`) / 🗡️ **قاتل** (`human-assassin`) / 🔮 **ساحر** (`human-mage`). القوس تحيّد؛ القاتل كيستعمل `Throw` (خنجر مرمي). شاشة الاختيار = 3 كاردات.
+- السبب: الموديلات الثلاثة Human بنفس الـ rig (22 عظمة) وعندهم Idle/Walk/Run مدمجين + `attach-held-*`؛ و`Throw` طبيعي كرمي خنجر بلا حاجة لـ bow clips.
+- الملفات: نسخ `human-assassin.glb`، `human-mage.glb`، `stiletto-dagger.glb`، `magic-wand.glb` لـ`public/assets/characters/`؛ تحديث `docs/ASSETS-ANIMATIONS.md`، `docs/CHARACTERS.md`، `docs/PLAN.md`.
+- الحالة: ✅ Phase 1 كمل — Phase 2 مازال موقوف على بوابة Phase 0 ديال codex.
+
 ---
 
 ## قرارات مفتوحة (مازال ما تحسمتش)
 
 | القرار | الخيارات | المسؤول |
 |---|---|---|
-| أنيميشن القوس | `Throw` (سريع) / UAL1 bow clips (أحسن) | opencode |
-| موديل الساحر | `hooded-staff-acolyte` / `human-mage` / `elf-mage` | المستخدم |
-| شاشة الاختيار | 3 كاردات / معاينة 3D حيّة | المستخدم |
 | طريقة إعادة البناء | architecture جديدة فـ نفس الريبو / refactor | المستخدم + codex |
 | مقارنة اللعبة الأخرى | في انتظار الـ zip/path | المستخدم |
+| قياس Android | 3×60s على الهاتف | المستخدم |
+
+**محسوم:** الفئات (فارس/قاتل/ساحر)، القوس (تحيّد)، موديل الساحر (`human-mage`)، شاشة الاختيار (3 كاردات).
 
 ---
 
