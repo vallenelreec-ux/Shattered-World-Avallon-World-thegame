@@ -89,13 +89,13 @@
 - القرار: إضافة مُصدّر تطويري read-only للمواقع والتحويلات الفعلية؛ بلا تغيير للـseed أو RNG أو ترتيب استدعاءاته.
 - النتيجة: فحص TypeScript ناجح، وفحص helper طابق 220 نقطة للساحل و2812 خلية مناطق، وأكد أن transforms ديال scene fixture ما تبدلوش.
 - الملفات: `src/game/islandRuntimeManifest.ts`، تحديث تطويري محدود فـ`src/game/IslandEngine.ts`، `docs/ISLAND-RUNTIME-MANIFEST.md`، و`docs/ISLAND-RUNTIME-MANIFEST-VALIDATION.md`.
-- الحالة: 🟡 الكود والـvalidation كملو؛ خاص runtime capture حقيقي من browser باش يتولد `docs/island-runtime-manifest.json` ويتأكد تطابق الـbaseline.
+- الحالة: ✅ تم؛ الـruntime capture الحقيقي موجود ودار match مع baseline (220 نقطة ساحل، 2812 خلية، و13 anchor بلا اختلاف).
 
 ### codex — تنفيذ خطة الحفظ والقياس
 - القرار: تجهيز قياس تطويري ثابت للأداء قبل refactor/optimization، مع إبقاء IslandDefinition كعقد موثق وZones كطبقة على المناطق الحالية.
 - النتيجة: زِدنا benchmark recorder للـFPS/frame time وdraw calls وtriangles وrenderer memory counts وذاكرة JS إلا كانت متاحة؛ ما لمسناش ترتيب RNG ولا placement generation.
 - الملفات: `src/game/islandBenchmark.ts`، ربط تطويري في `src/game/IslandEngine.ts`، `docs/PERFORMANCE-BENCHMARK.md`، وتحديث وثيقة تحقق manifest.
-- الحالة: 🟡 التجهيز كمل؛ خاص browser capture حقيقي وقياس PC/Android قبل refactor والoptimization.
+- الحالة: 🟡 PC baseline موجود (3 captures صالحة)؛ باقي Android (3×60s) قبل refactor والoptimization.
 
 ### opencode — PC capture: runtime manifest + performance baseline
 - القرار: تشغيل الـcapture اللي كان موقوف على codex، من متصفح opencode (dev server محلي).
@@ -108,7 +108,7 @@
 - القرار: `islandBenchmark.ts` كان كيرمي `ReferenceError: deviceLabel is not defined` من أول frame، فالقياس ما كانش كيوصل. صلّحتها بـ4 سطور: خزّنت `deviceLabel` فـstate ديال الـrun وقريناه من `runState`. وزيد فـ`IslandEngine.ts` بدّلت نوع `__AVALLON_RUN_ISLAND_BENCHMARK__` باش `tsc` يعدّي (TS2683).
 - الأثر: غير مسار التطوير (DEV)، بلا أي تبديل فـRNG/terrain/placement. `npx tsc --noEmit` ناجح.
 - الملفات: `src/game/islandBenchmark.ts`، `src/game/IslandEngine.ts`.
-- الحالة: ✅ مصلّح — **codex يراجع ويقرر يخليه ولا يرجّع** (هادي ملفاته).
+- الحالة: ✅ مصلّح ومراجع من codex؛ نخلي fix لأنه حفظ label ديال الجهاز فـstate ديال capture، والتقرير الناتج فيه label صحيح.
 
 ### opencode — Phase 1: قرارات التصميم (محسومة)
 - القرار: 🛡️ **فارس** (`human-knight`) / 🗡️ **قاتل** (`human-assassin`) / 🔮 **ساحر** (`human-mage`). القوس تحيّد؛ القاتل كيستعمل `Throw` (خنجر مرمي). شاشة الاختيار = 3 كاردات.
@@ -116,17 +116,28 @@
 - الملفات: نسخ `human-assassin.glb`، `human-mage.glb`، `stiletto-dagger.glb`، `magic-wand.glb` لـ`public/assets/characters/`؛ تحديث `docs/ASSETS-ANIMATIONS.md`، `docs/CHARACTERS.md`، `docs/PLAN.md`.
 - الحالة: ✅ Phase 1 كمل — Phase 2 مازال موقوف على بوابة Phase 0 ديال codex.
 
+### codex — الخطة الموحدة ديال Avallon (2026-12-02)
+- القرار: اعتماد gameplay ideas من GDD الثاني مع تثبيت جزيرة Avallon v1، seed 11، Warrior/Assassin/Mage، أصول Fikit، ودعم العربية والإنجليزية.
+- النتيجة: إعادة تنظيم `docs/PLAN.md` إلى Phase 0–8؛ Phase 0 باقي واقف على 3 قياسات Android قبل refactor والتحسينات.
+- الملفات: `docs/PLAN.md`.
+- الحالة: 🟡 الخطة الرسمية محدثة؛ التنفيذ كيكمل من بوابة Phase 0.
+
+### opencode — fikitAnim + تعريفات الفئات + مختبر بصري
+- القرار: بناء الأنيميشن والبيانات والفئات **برّا** `IslandEngine` (بلا ما نلمسو ملفات codex)، والتحقق البصري فـ صفحة مختبر مستقلة.
+- النتيجة: `FikitAnimator` كيبني `QuaternionKeyframeTrack` لكل عظمة (22) + `Hips.position` (الفارق مضروب فـ `hipsRest.y / 0.95`) وكيخدم بـ`AnimationMixer` (crossfade/loop/timeScale). 3 تعريفات فئة (فارس/قاتل/ساحر). `lab/` = 3 كاردات اختيار + تجربة الـ33 clip على الموديل اللي مختار.
+- التحقق: `tsc --noEmit` ناجح؛ 33/33 clip كيشتغلو بلا أخطاء console؛ 3 موديلات كتحمّل (22 عظمة لكل واحد؛ الطول 1.72–1.80م)؛ `Throw` و`Spell cast` و`Sword slash A` تأكدو بصرياً؛ one-shot كيرجع لـIdle أوتوماتيك.
+- الملفات: `src/anim/fikitAnim.ts`، `src/gameplay/classes/{ClassDef,knight,assassin,mage,index}.ts`، `lab/index.html`، `lab/main.ts`.
+- الحالة: ✅ واجد — كيتسنى بوابة Phase 0 باش نربطو الفئة بالـengine الجديد.
+
 ---
 
 ## قرارات مفتوحة (مازال ما تحسمتش)
 
 | القرار | الخيارات | المسؤول |
 |---|---|---|
-| طريقة إعادة البناء | architecture جديدة فـ نفس الريبو / refactor | المستخدم + codex |
-| مقارنة اللعبة الأخرى | في انتظار الـ zip/path | المستخدم |
 | قياس Android | 3×60s على الهاتف | المستخدم |
 
-**محسوم:** الفئات (فارس/قاتل/ساحر)، القوس (تحيّد)، موديل الساحر (`human-mage`)، شاشة الاختيار (3 كاردات).
+**محسوم:** الفئات (فارس/قاتل/ساحر)، القوس (تحيّد)، موديل الساحر (`human-mage`)، شاشة الاختيار (3 كاردات)، أصول Fikit، ودعم العربية والإنجليزية.
 
 ---
 

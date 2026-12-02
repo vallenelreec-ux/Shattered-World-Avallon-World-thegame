@@ -209,11 +209,12 @@ https://polyfork.dev/cdn/anim-<slug>.json     # مثال: anim-sword-attack.json
 ### المرحلة 1 — الأساس
 - [x] نسخ الموديلات: `human-knight.glb`, `human-assassin.glb`, `human-mage.glb` + الأسلحة.
 - [x] تحميل `clips.json` وتقطيع الـ clips المحتاجين → `public/assets/animations/combat.json`.
-- [ ] `src/anim/fikitAnim.ts`: تحميل + mapping + crossFade + in-place hips.
+- [x] `src/anim/fikitAnim.ts`: تحميل + mapping بالعظام + crossFade + hips in-place.
 
 ### المرحلة 2 — الفئات
-- [ ] `ClassDef` فـ `types.ts`: id, name, model, weapon, stats, skills, clips.
-- [ ] شاشة اختيار الفئة عند الدخول (3 كاردات).
+- [x] `ClassDef` فـ `src/gameplay/classes/`: id, name, model, weapon, stats, clips.
+- [x] 3 تعريفات: `knight.ts` / `assassin.ts` / `mage.ts`.
+- [ ] شاشة اختيار الفئة عند الدخول (3 كاردات) — بروتوتايب فـ `lab/`.
 - [ ] ربط الفئة بالهيرو (الموديل + الإحصائيات + المهارات).
 
 ### المرحلة 3 — القتال
