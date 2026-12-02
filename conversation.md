@@ -1,0 +1,91 @@
+# سجل القرارات والتنفيذ — Avallon World
+
+> **القاعدة:** كل قرار أو تعديل كيتنفّذ، كيتسجّل هنا باختصار — سطر أو جوج لكل حاجة، مع الملفات المعنية.
+> هاد الملف هو نقطة التنسيق بين **opencode** و **codex** باش ما نعاودوش نفس الخدمة ولا نتناقضو.
+
+---
+
+## كيفاش تكتب هنا
+
+```
+### [agent] — YYYY-MM-DD
+- القرار: ...
+- الملفات: ...
+- الحالة: ✅ تم / 🟡 جاري / ⏸️ موقوف
+```
+
+- **opencode** = الكود ديال اللعبة، الفئات، الأنيميشن، الـ UI.
+- **codex** = حفظ الجزيرة، التوثيق، الـ validation، الـ zones.
+
+---
+
+## 2026-12-02
+
+### opencode — تحليل الأصول (بدون تعديل)
+- القرار: تحليل فولدر `/home/elreec/Downloads/fikit` كامل (3 packs).
+- النتيجة: 68 قطعة vault + 60 قطعة farm + KayKit resources + **95 أنيميشن** من `polyfork.dev/anim/clips.json`.
+- الملفات: لا شيء (قراية فقط).
+- الحالة: ✅ تم
+
+### opencode — وثيقة الأصول والأنيميشن
+- القرار: توثيق كل الأصول والأنيميشن والتراخيص وخطة الفئات.
+- الملفات: `docs/ASSETS-ANIMATIONS.md` (جديد).
+- الحالة: ✅ تم
+
+### opencode — تجهيز أصول الفئات
+- القرار: نسخ 3 موديلات + سلاحين للمشروع، وتقطيع 33 clip من 95.
+- الملفات:
+  - `public/assets/characters/human-knight.glb`
+  - `public/assets/characters/elf-hunter.glb`
+  - `public/assets/characters/hooded-staff-acolyte.glb`
+  - `public/assets/characters/recurve-hunting-bow.glb`
+  - `public/assets/characters/living-wood-druid-staff.glb`
+  - `public/assets/animations/combat.json` (789 KB)
+  - `public/assets/animations/manifest.json`
+- الحالة: ✅ تم
+
+### opencode — Git
+- القرار: تهيئة git فالمشروع + أول commit.
+- التفاصيل: branch `main`، commit `cd71cf7`، 56 ملف، `.env` و`node_modules` و`dist` مستثنيين.
+- الحالة: ✅ تم
+
+### opencode — Backup
+- القرار: أخذ نسخة كاملة (فيه `.git` و`.env`) قبل البناء من الصفر.
+- الملف: `/home/elreec/antigravity/BACKUP/Avallon-World_2026-12-02_1651.zip` (7.3 MB، 241 ملف).
+- الحالة: ✅ تم
+
+### opencode — قرارات التصميم (متفق عليها)
+- الخريطة والجزيرة **ما كيتبدّلوش** — نفس التضاريس والمناطق والموارد.
+- الفئات ولّاو **كيتختارو عند الدخول** ديال اللعبة (ماشي عند المستوى 20).
+- **3 فئات**: 🛡️ الفارس (`human-knight`) / 🏹 الصياد (`elf-hunter`) / 🔮 الساحر (`hooded-staff-acolyte`).
+- إعادة البناء من الصفر فـ نفس الريبو، مع الاحتفاظ ببيانات الخريطة.
+- الحالة: ✅ متفق عليه، ⏸️ التنفيذ موقوف حتى يجي جواب Codex + اللعبة الأخرى للمقارنة.
+
+### codex — Phase 1: Island Preservation
+- المهمة: توثيق الجزيرة الحالية بلا أي تعديل (seed=11، terrain، outline، معالم، توزيع الموارد).
+- المخرجات: تقرير + `IslandDefinition` proposal + إحداثيات + zones + checklist.
+- الملفات: ⏸️ ما زال ما بداش / ما صيفطش النتيجة.
+- الحالة: ⏸️ في انتظار
+
+---
+
+## قرارات مفتوحة (مازال ما تحسمتش)
+
+| القرار | الخيارات | المسؤول |
+|---|---|---|
+| أنيميشن القوس | `Throw` (سريع) / UAL1 bow clips (أحسن) | opencode |
+| موديل الساحر | `hooded-staff-acolyte` / `human-mage` / `elf-mage` | المستخدم |
+| شاشة الاختيار | 3 كاردات / معاينة 3D حيّة | المستخدم |
+| طريقة إعادة البناء | architecture جديدة فـ نفس الريبو / refactor | المستخدم + codex |
+| مقارنة اللعبة الأخرى | في انتظار الـ zip/path | المستخدم |
+
+---
+
+## قواعد التعاون
+
+1. **ما نمسّوش نفس الملفات فنفس الوقت.**
+   - codex: `IslandEngine.ts` (terrain/regions)، `data.ts` (الخريطة/الموارد).
+   - opencode: `components/`، `fikitHero.ts`، `fikitAnim.ts`، شاشة الفئات.
+2. كل تعديل = commit صغير + سطر هنا.
+3. إلا تبدّل قرار من الجدول، تحدّث الجدول + زيد سطر فـ السجل.
+4. الجزيرة مرجع ثابت: أي تغيير فـ `seed` ولا `terrain` ممنوع بلا موافقة صريحة.
