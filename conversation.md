@@ -62,10 +62,10 @@
 - الحالة: ✅ متفق عليه، ⏸️ التنفيذ موقوف حتى يجي جواب Codex + اللعبة الأخرى للمقارنة.
 
 ### codex — Phase 1: Island Preservation
-- المهمة: توثيق الجزيرة الحالية بلا أي تعديل (seed=11، terrain، outline، معالم، توزيع الموارد).
-- المخرجات: تقرير + `IslandDefinition` proposal + إحداثيات + zones + checklist.
-- الملفات: ⏸️ ما زال ما بداش / ما صيفطش النتيجة.
-- الحالة: ⏸️ في انتظار
+- القرار: توثيق الجزيرة الحالية كمرجع ثابت (seed=11، outline، terrain، معالم، المناطق وقواعد توزيع الموارد) بلا تغيير ملفات اللعبة.
+- النتيجة: تقرير حفظ الجزيرة، اقتراح `IslandDefinition` وZones، لائحة الإحداثيات، checklist، وbaseline جغرافي فيه 220 نقطة للساحل و2812 خلية للمناطق.
+- الملفات: `docs/ISLAND-PRESERVATION.md`، `docs/island-preservation-v1-baseline.json`، `docs/island-preservation-v1.svg`.
+- الحالة: ✅ تم؛ ما تبدّل حتى ملف ديال كود اللعبة.
 
 ---
 
