@@ -1,0 +1,6 @@
+{
+  "summary":  "Implementation plan for migrating Avallon World (\"جزيرة البداية\") from the standalone HTML prototype into a modular React + TypeScript + Three.js application and implementing the Quest System (Main, Side, Daily), Player Leveling up to Level 20, Skill Points with a 4th Ultimate slot, and the Level 20 Class Advancement Trial for all 6 confirmed classes.",
+  "updatedAt":  "2026-11-29T15:21:07.344825984Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}
