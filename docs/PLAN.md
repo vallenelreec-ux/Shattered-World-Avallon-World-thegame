@@ -21,7 +21,7 @@
 
 | # | المرحلة | المسؤول | المخرج | معيار القبول | الجهد |
 |---|---|---|---|---|---|
-| **0** | تثبيت الأساس | codex | Runtime manifest + validation | manifest كيطابق baseline 100% | متوسط |
+| **0** | حفظ + قياس + refactor + Zones | codex | manifest + benchmarks + IslandDefinition + Zones | manifest مطابق + بلا regressions | كبير بزاف |
 | **1** | قرارات التصميم | المستخدم + opencode | الفئات، القوس، شاشة الاختيار | موافقة صريحة | خفيف |
 | **2** | الهيكل الجديد | opencode | Walking skeleton | اللاعب كيمشي فـ نفس الجزيرة بلا فرق | كبير |
 | **3** | الفئات والشخصيات | opencode | 3 فئات كاملة | كل فئة عندها موديل + حركة + إحصائيات | كبير |
@@ -32,17 +32,38 @@
 
 ---
 
-## Phase 0 — تثبيت الأساس (codex) 🟡 جاري
+## Phase 0 — خطة codex: حفظ → قياس → refactor → تحسين → Zones 🟡 جاري
 
-**شنو كيدار:**
-- تسجيل كل placement ديال الجزيرة فـ runtime manifest.
-- أداة مقارنة (diff) بين baseline والنسخة الجديدة.
-- التأكد بلي `seed` + ترتيب `rand()` ما تبدّلوش.
+### 1. إكمال حفظ الجزيرة
+- تصدير placements الحقيقية ديال `seed 11` لـ `docs/island-runtime-manifest.json`.
+- مقارنة الـ capture مع baseline، وحل أي فرق قبل المراحل الجاية.
+- توثيق `IslandDefinition` versioned **كعقد** — بلا ما يولّي مصدر التوليد دابا.
 
-**بوابة الخروج (Gate):**
-- [ ] manifest كامل (أشجار، صخور، أعشاب، lava، أعداء).
-- [ ] المقارنة كتطلع 0 فروقات.
-- [ ] الوثائق: `ISLAND-RUNTIME-MANIFEST.md` + `VALIDATION.md`.
+### 2. قياس الأداء (Baselines)
+- جولات قابلة للتكرار على **PC** و **Android mid-range** (نفس المسار، نفس الحالة، warm-up).
+- تسجيل: FPS، draw calls، triangles، renderer memory، browser memory.
+- تسجيل الجهاز، المتصفح، الدقة، والإعدادات مع كل نتيجة.
+
+### 3. Refactor قبل التحسين
+- تقسيم `IslandEngine` لأنظمة صغيرة مع الحفاظ على ترتيب التوليد ونداءات `rand()` والـ gameplay.
+- مقارنة placements مع الـ manifest + smoke checks بعد كل خطوة.
+- تحسين منطقة وحدة فكل مرة: instancing للأشجار/الصخور، الظلال، عمر الأصول، collision، disposal.
+- إعادة القياس بعد كل تغيير. الـ instanced objects خاصهم يبقاو كيتفاعلو ويتصادمو.
+
+### 4. Zones
+- إضافة metadata وحدود للـ zones فوق المناطق الحالية (beach, forest, plains, volcano, farm + المعالم).
+- إعادة استعمال التصنيف الحالي والـ outline. بلا streaming/regeneration دابا.
+
+### معايير القبول (من codex)
+- [ ] `seed 11` + outline + terrain + landmarks + placements = مطابقين للـ baseline.
+- [ ] refactor: manifest diff + gameplay checks = بلا تغيير فالسلوك.
+- [ ] تحسين: before/after على PC و Android، بلا regressions.
+- [ ] Zones: كل منطقة حالية كتتmaps بلا تغيير فالجغرافيا.
+
+### ملاحظات
+- الـ exporter ديال Phase 1.5 (غير المcommit) = عمل مشترك، ما كيتمسّش.
+- الترتيب المختار: **benchmark → refactor → optimize**.
+- الـ Android = هاتف حقيقي mid-range، كيتسجّل الموديل والإعدادات.
 
 **ممنوع نبداو Phase 2 قبل ما تدوز هاد البوابة.**
 
