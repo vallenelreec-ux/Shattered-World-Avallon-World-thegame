@@ -81,3 +81,16 @@
 - **dragonborn** عندهم 3 عظام زيادة (`Tail*`) — الأنيميشن كيخدم عادي، غير كيتجاهلهم.
 - **الأحجام مختلفة** (dwarf ~1.3، orc ~2.0) — خاصنا نعيّرو الـ scale فـ الكود.
 - **الألوان** قابلة للتغيير عبر vertex colors (knobs فـ `PARTS.json`).
+
+---
+
+## إضافات 2026-12-02 (حزم جديدة)
+
+| الموديل | العظام | Triangles | Clips | الدور |
+|---|---|---|---|---|
+| `minotaur-base` | **22 (نفس rig)** | 4,955 | Idle/Walk/Run | زعيم/عدو ثقيل — كيقبل الـ33 clip |
+| `alpine-ibex-base` | 26 (رباعي) | 2,844 | Idle/Walk/Run | حيوان بري/صيد |
+| `dragon-*` (8) | 29–82 (رباعي) | 2,792–4,000 | Idle/Walk/Run (+Breath) | زعماء/أعداء |
+| `dragon-slayer` وغيرهم (4) | 31 (22 + 9 وجه) | 4,529–4,991 | Idle/Walk/Run | NPCs |
+
+التفاصيل الكاملة والترخيص: [`NEW-ASSET-PACKS.md`](./NEW-ASSET-PACKS.md).
