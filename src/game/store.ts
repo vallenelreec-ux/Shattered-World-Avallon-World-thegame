@@ -103,11 +103,11 @@ function createFreshState(): GameSaveState {
     quickPocketItem: 'bread',
     skillPoints: 1,
     skillRanks: {
-      slash: 1,
-      whirl: 1,
-      warcry: 1,
+      shield_bash: 1,
+      fortress: 1,
+      blade_storm: 1,
     },
-    equippedSkills: ['slash', 'whirl', 'warcry'],
+    equippedSkills: ['shield_bash', 'fortress', 'blade_storm'],
 
     activeQuests: {},
     completedQuests: [],
@@ -155,10 +155,6 @@ export function loadGameState(saveKey = SAVE_KEY): GameSaveState {
         ...createFreshState().settings,
         ...(parsed.settings || {}),
       };
-      fresh.skillRanks = {
-        ...createFreshState().skillRanks,
-        ...(parsed.skillRanks || {}),
-      };
       if (parsed.weaponType && WEAPONS[parsed.weaponType]) {
         fresh.weaponType = parsed.weaponType;
       }
@@ -167,41 +163,21 @@ export function loadGameState(saveKey = SAVE_KEY): GameSaveState {
           (parsed.playerLevel || 1) > 1 ||
           (parsed.completedQuests?.length || 0) > 0;
       }
-      if (
-        Array.isArray(parsed.equippedSkills) &&
-        parsed.equippedSkills.length === 3 &&
-        parsed.equippedSkills.every((id) => Boolean(SKILLS[id as ActiveSkillId]))
-      ) {
-        fresh.equippedSkills = parsed.equippedSkills as [
-          ActiveSkillId,
-          ActiveSkillId,
-          ActiveSkillId,
-        ];
-      } else {
-        fresh.equippedSkills = [...WEAPONS[fresh.weaponType].starterSkills];
-      }
-      // Bring class saves forward to the animation-backed kit. `throwing_dagger`
-      // replaced the old `stealth` slot for the assassin without touching any
-      // other custom loadout.
+      // Combat skills were rebuilt around the animation clips. Old ranks and
+      // loadouts are wiped, and every save gets the current class kit at rank 1
+      // with points recalculated for its level.
       const classKit =
         fresh.playerClass !== 'adventurer'
           ? CLASSES.find((c) => c.id === fresh.playerClass)?.classSkills
           : undefined;
-      if (classKit) {
-        for (const id of classKit) {
-          if ((fresh.skillRanks[id] || 0) < 1) fresh.skillRanks[id] = 1;
-        }
-        if (
-          fresh.playerClass === 'assassin' &&
-          fresh.equippedSkills.includes('stealth')
-        ) {
-          fresh.equippedSkills = [...classKit] as [
-            ActiveSkillId,
-            ActiveSkillId,
-            ActiveSkillId,
-          ];
-        }
-      }
+      const kit = classKit ?? WEAPONS[fresh.weaponType].starterSkills;
+      fresh.skillRanks = { [kit[0]]: 1, [kit[1]]: 1, [kit[2]]: 1 };
+      fresh.equippedSkills = [...kit] as [
+        ActiveSkillId,
+        ActiveSkillId,
+        ActiveSkillId,
+      ];
+      fresh.skillPoints = 1 + Math.floor((fresh.playerLevel || 1) / 3);
       fresh.activeQuests = parsed.activeQuests || {};
       fresh.completedQuests = parsed.completedQuests || [];
       fresh.dailyCompleted = parsed.dailyCompleted || [];
@@ -556,9 +532,9 @@ export class GameStore {
   public getAvailableSkillIds(): ActiveSkillId[] {
     const cls = this.getClassDef();
     if (cls) {
-      return [...cls.classSkills, 'dash', 'selfheal'];
+      return [...cls.classSkills];
     }
-    return [...this.getWeaponDef().starterSkills, 'dash', 'selfheal'];
+    return [...this.getWeaponDef().starterSkills];
   }
 
   public chooseWeapon(weaponId: WeaponId, quiet = false): boolean {
@@ -675,8 +651,6 @@ export class GameStore {
       [baseKit[0]]: 1,
       [baseKit[1]]: 1,
       [baseKit[2]]: 1,
-      dash: 0,
-      selfheal: 0,
     };
     this.state.skillPoints = total;
     this.state.equippedSkills = [...baseKit];

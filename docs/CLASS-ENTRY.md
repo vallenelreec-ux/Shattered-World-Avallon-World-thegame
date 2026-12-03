@@ -90,7 +90,7 @@ initScene()
 | `npm run verify:zones -- docs/island-runtime-manifest.json` | ✅ 2,812 خلية، 0 اختلاف |
 | شاشة الدخول | ✅ حساب محلي، 0 أخطاء console |
 | شاشة الشخصيات | ✅ 3/3، أيقونات وكلاسات صحيحة، الحد الأقصى مفعّل |
-| الفارس | ✅ `knight` + `human-knight.glb` + `shield_bash/fortress/holy_charge` + clips |
+| الفارس | ✅ `knight` + `human-knight.glb` + `shield_bash/fortress/blade_storm` + clips |
 | القاتل | ✅ `assassin` + `human-assassin.glb` + `double_stab/shadow_step/throwing_dagger` + clips |
 | الساحر | ✅ `mage` + `human-mage.glb` + `arcane_bolt/pyroblast/aether_barrier` + مانا 140 + clips |
 | إعادة التحميل | ✅ الشخصيات والحفظ كيثبتو، الموديل الصحيح كيتحمّل، ما كايرجعش المودال |

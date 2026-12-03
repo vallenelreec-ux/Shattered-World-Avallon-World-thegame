@@ -1306,273 +1306,21 @@ export class IslandEngine {
     };
 
     switch (skillId) {
-      // ── Sword ──
-      case 'slash':
-        this.hero.userData.attack('slash');
-        this.busy = 820;
-        this.hits.push({ id: makeId('hit'),
-          at: this.clock + 340,
-          r: 2.5,
-          arc: 1.5,
-          n: rankScale,
-          ahead: 0.1,
-          vfxColor: 0xffd45e,
-          vfxSlash: { color: 0xffd45e, tilt: 0.22, scale: 1.05 },
-          vfxShake: 2.5,
-          knockback: 0.42,
-        });
-        break;
-      case 'whirl':
-        this.hero.userData.attack('whirl');
-        this.busy = 1700;
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0xffe07d, {
-          y: 0.18,
-          startScale: 0.5,
-          endScale: 3.1,
-          duration: 420,
-          opacity: 0.85,
-        });
-        for (const [idx, at] of [380, 820, 1260].entries()) {
-          this.hits.push({ id: makeId('hit'),
-            at: this.clock + at,
-            r: 2.85,
-            arc: 4,
-            n: rankScale,
-            ahead: 0,
-            vfxColor: 0xffb84d,
-            vfxSlash: {
-              color: idx % 2 === 0 ? 0xffd45e : 0x7fd8ff,
-              wide: true,
-              tilt: 0.04,
-              scale: 1.15,
-              spinSign: idx % 2 === 0 ? 1 : -1,
-            },
-            vfxRing: 0xffd45e,
-            vfxShake: 2.2,
-            knockback: 0.35,
-          });
-        }
-        break;
-      case 'warcry':
-        this.hero.userData.attack('warcry');
-        this.busy = 650;
-        this.warcryUntil = this.clock + rankScale * 1000;
-        this.ultCharge = Math.min(100, this.ultCharge + 10);
-        this.hintText = 'صرخة حرب! ازدادت قوة هجومك +25%';
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0xffd45e, {
-          y: 0.2,
-          startScale: 0.4,
-          endScale: 3.4,
-          duration: 480,
-          opacity: 0.95,
-          thin: true,
-        });
-        this.vfx?.spawnAuraPillar(this.hero.position.x, this.hero.position.z, 0xffb84d, {
-          scale: 0.7,
-          endScale: 1.65,
-          duration: 560,
-          opacity: 0.65,
-        });
-        this.vfx?.spawnSparks(this.hero.position.x, 1.1, this.hero.position.z, 0xffd45e, 10, {
-          orb: true,
-          upBias: 0.007,
-          gravity: 0.000004,
-        });
-        this.vfx?.spawnFloatingTextAt(
-          this.hero.position.x,
-          2.6,
-          this.hero.position.z,
-          '+25% هجوم!',
-          '#ffd45e',
-          1.1
-        );
-        this.impactShake = Math.max(this.impactShake, 2.5);
-        break;
-
-      // ── Bow ──
-      case 'piercing_arrow':
-        this.hero.userData.attack('shoot');
-        this.busy = 520;
-        this.spawnProjectile({
-          kind: 'pierce_arrow',
-          x: this.hero.position.x + Math.sin(this.facing) * 0.6,
-          z: this.hero.position.z + Math.cos(this.facing) * 0.6,
-          angle: this.facing,
-          speed: 0.029,
-          dmg: rankScale,
-          pierce: true,
-        });
-        break;
-      case 'triple_shot':
-        this.hero.userData.attack('shoot');
-        this.busy = 540;
-        for (const offset of [-0.24, 0, 0.24]) {
-          this.spawnProjectile({
-            kind: 'arrow',
-            x: this.hero.position.x + Math.sin(this.facing) * 0.6,
-            z: this.hero.position.z + Math.cos(this.facing) * 0.6,
-            angle: this.facing + offset,
-            speed: 0.024,
-            dmg: rankScale,
-          });
-        }
-        break;
-      case 'backstep': {
-        this.hero.userData.attack('backstep');
-        this.busy = 520;
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0xa8e8b4, {
-          y: 0.14,
-          startScale: 0.3,
-          endScale: 1.8,
-          duration: 320,
-          opacity: 0.75,
-        });
-        dashForward(-3.0);
-        this.spawnProjectile({
-          kind: 'slow_arrow',
-          x: this.hero.position.x + Math.sin(this.facing) * 0.5,
-          z: this.hero.position.z + Math.cos(this.facing) * 0.5,
-          angle: this.facing,
-          speed: 0.025,
-          dmg: rankScale,
-          slowMs: 3500,
-        });
-        break;
-      }
-
-      // ── Staff ──
-      case 'fireball':
-        this.hero.userData.attack('cast');
-        this.busy = 620;
-        this.spawnProjectile({
-          kind: 'fireball',
-          x: this.hero.position.x + Math.sin(this.facing) * 0.6,
-          z: this.hero.position.z + Math.cos(this.facing) * 0.6,
-          angle: this.facing,
-          speed: 0.021,
-          dmg: rankScale,
-          aoeRadius: 2.6,
-        });
-        break;
-      case 'frost_wave':
-        this.hero.userData.attack('cast');
-        this.busy = 650;
-        this.hits.push({ id: makeId('hit'),
-          at: this.clock + 240,
-          r: 4.0,
-          arc: 4,
-          n: rankScale,
-          ahead: 0,
-          slowMs: 4000,
-          vfxColor: 0x7fd8ff,
-          vfxRing: 0x7fd8ff,
-          vfxSpikes: 0xa6e7ff,
-          vfxShake: 3.0,
-          knockback: 0.45,
-        });
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0x7fd8ff, {
-          y: 0.18,
-          startScale: 0.4,
-          endScale: 4.1,
-          duration: 420,
-          opacity: 0.9,
-          thin: true,
-        });
-        this.spawnBurstColor(this.hero.position.x, this.hero.position.z, 0x7fd8ff, 12);
-        break;
-      case 'magic_shield':
-        this.hero.userData.attack('selfheal');
-        this.busy = 540;
-        this.shieldUntil = this.clock + rankScale * 1000;
-        this.shieldReduction = 0.55;
-        this.hintText = 'درع سحري! تقليل الضرر الوارد 55%';
-        this.vfx?.spawnAuraPillar(this.hero.position.x, this.hero.position.z, 0x56ccf2, {
-          scale: 0.75,
-          endScale: 1.35,
-          duration: 540,
-          opacity: 0.7,
-        });
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0x7fd8ff, {
-          y: 0.5,
-          startScale: 0.4,
-          endScale: 2.2,
-          duration: 380,
-          opacity: 0.9,
-          thin: true,
-        });
-        this.vfx?.spawnFloatingTextAt(
-          this.hero.position.x,
-          2.6,
-          this.hero.position.z,
-          'درع سحري!',
-          '#6bd6ff',
-          1.05
-        );
-        break;
-
-      // ── General ──
-      case 'dash':
-        this.hero.userData.attack('dash');
-        this.busy = 450;
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0x9bd8ff, {
-          y: 0.16,
-          startScale: 0.35,
-          endScale: 1.9,
-          duration: 280,
-          opacity: 0.75,
-        });
-        dashForward(3.4);
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0xffffff, {
-          y: 0.2,
-          startScale: 0.35,
-          endScale: 2.2,
-          duration: 300,
-          opacity: 0.85,
-          thin: true,
-        });
-        this.hits.push({ id: makeId('hit'),
-          at: this.clock + 160,
-          r: 2.4,
-          arc: 2.5,
-          n: rankScale,
-          ahead: 0.4,
-          vfxColor: 0x9bd8ff,
-          vfxSlash: { color: 0xcbeaff, tilt: 0.12, scale: 0.95 },
-          knockback: 0.4,
-        });
-        break;
-      case 'selfheal':
-        this.hero.userData.attack('selfheal');
-        this.busy = 720;
-        this.hp = Math.min(this.store.getMaxHp(), this.hp + rankScale);
-        this.hintText = `شفاء ذاتي: +${rankScale} صحة`;
-        this.vfx?.spawnAuraPillar(this.hero.position.x, this.hero.position.z, 0x45e696, {
-          scale: 0.65,
-          endScale: 1.45,
-          duration: 560,
-          opacity: 0.65,
-          riseSpeed: 0.0028,
-        });
-        this.vfx?.spawnSparks(this.hero.position.x, 0.7, this.hero.position.z, 0x6bffb3, 12, {
-          orb: true,
-          upBias: 0.0075,
-          gravity: 0.000003,
-          duration: 540,
-        });
-        this.vfx?.spawnFloatingTextAt(
-          this.hero.position.x,
-          2.6,
-          this.hero.position.z,
-          `+${rankScale}`,
-          '#45e696',
-          1.2
-        );
-        break;
-
       // ── Knight ──
       case 'shield_bash':
         this.hero.userData.attack('skill1');
-        this.busy = 700;
+        this.busy = 760;
+        {
+          const bx = this.hero.position.x + Math.sin(this.facing) * 0.9;
+          const bz = this.hero.position.z + Math.cos(this.facing) * 0.9;
+          this.vfx?.spawnSparks(bx, 1.05, bz, 0xffe066, 6, {
+            orb: true,
+            speed: 0.004,
+            upBias: 0.002,
+            duration: 260,
+            scale: 0.8,
+          });
+        }
         this.hits.push({ id: makeId('hit'),
           at: this.clock + 260,
           r: 2.6,
@@ -1581,19 +1329,19 @@ export class IslandEngine {
           ahead: 0.2,
           stunMs: 2000,
           vfxColor: 0xffe066,
-          vfxSlash: { color: 0xffe066, tilt: 0.05, scale: 1.0 },
           vfxRing: 0xffd45e,
+          vfxSpikes: 0xffe066,
           vfxShake: 3.2,
           knockback: 0.55,
         });
         break;
       case 'fortress':
         this.hero.userData.attack('skill2');
-        this.busy = 620;
+        this.busy = 1150;
         this.shieldUntil = this.clock + rankScale * 1000;
         this.shieldReduction = 0.6;
         this.resource = Math.min(this.store.getMaxResource(), this.resource + 15);
-        this.hintText = 'حصن الفارس! تقليل الضرر 60% وتعزيز الهالة';
+        this.hintText = 'حصن النصل! تقليل الضرر 60% واستعادة هالة';
         this.vfx?.spawnAuraPillar(this.hero.position.x, this.hero.position.z, 0xffd45e, {
           scale: 0.85,
           endScale: 1.55,
@@ -1608,6 +1356,21 @@ export class IslandEngine {
           opacity: 0.9,
           thin: true,
         });
+        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0xffd45e, {
+          y: 0.16,
+          startScale: 0.9,
+          endScale: 3.6,
+          duration: 640,
+          opacity: 0.5,
+        });
+        this.vfx?.spawnSparks(this.hero.position.x, 0.5, this.hero.position.z, 0xffe49e, 12, {
+          orb: true,
+          speed: 0.0045,
+          upBias: 0.007,
+          gravity: 0,
+          duration: 680,
+          scale: 0.85,
+        });
         this.vfx?.spawnFloatingTextAt(
           this.hero.position.x,
           2.6,
@@ -1617,178 +1380,80 @@ export class IslandEngine {
           1.05
         );
         break;
-      case 'holy_charge':
+      case 'blade_storm':
         this.hero.userData.attack('skill3');
-        this.busy = 520;
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0xffd45e, {
-          y: 0.16,
-          startScale: 0.35,
-          endScale: 2.1,
-          duration: 320,
-          opacity: 0.85,
-        });
-        dashForward(4.0);
-        this.hits.push({ id: makeId('hit'),
-          at: this.clock + 170,
-          r: 3.1,
-          arc: 2.4,
-          n: rankScale,
-          ahead: 0.4,
-          vfxColor: 0xffd45e,
-          vfxRing: 0xffd45e,
-          vfxSlash: { color: 0xffe99c, wide: true, tilt: 0.1, scale: 1.05 },
-          vfxShake: 3.5,
-          knockback: 0.6,
-        });
-        this.spawnBurstColor(this.hero.position.x, this.hero.position.z, 0xffd45e, 12);
-        break;
-
-      // ── Berserker ──
-      case 'blood_cleave': {
-        this.hero.userData.attack('slash');
-        this.busy = 820;
-        const missingRatio = 1 - this.hp / Math.max(1, this.store.getMaxHp());
-        const dmg = Math.round(rankScale * (1 + missingRatio * 0.65));
-        this.hits.push({ id: makeId('hit'),
-          at: this.clock + 320,
-          r: 2.8,
-          arc: 1.8,
-          n: dmg,
-          ahead: 0.2,
-          vfxColor: 0xff4238,
-          vfxSlash: { color: 0xff4c3b, wide: true, tilt: 0.34, scale: 1.15 },
-          vfxShake: 3.6,
-          knockback: 0.55,
-        });
-        break;
-      }
-      case 'blood_rage':
-        this.hero.userData.attack('warcry');
-        this.busy = 640;
-        this.bloodRageUntil = this.clock + rankScale * 1000;
-        this.hintText = 'ثورة الدم! +35% قوة هجوم';
-        this.vfx?.spawnAuraPillar(this.hero.position.x, this.hero.position.z, 0xe0382e, {
-          scale: 0.75,
-          endScale: 1.8,
-          duration: 560,
-          opacity: 0.72,
-        });
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0xff4c3b, {
-          y: 0.2,
-          startScale: 0.4,
-          endScale: 3.5,
-          duration: 460,
-          opacity: 0.92,
-          thin: true,
-        });
-        this.vfx?.spawnSparks(this.hero.position.x, 1.0, this.hero.position.z, 0xff5a4f, 12, {
-          upBias: 0.007,
-          duration: 480,
-        });
-        this.vfx?.spawnFloatingTextAt(
-          this.hero.position.x,
-          2.6,
-          this.hero.position.z,
-          'ثورة الدم +35%',
-          '#ff6357',
-          1.1
-        );
-        this.impactShake = Math.max(this.impactShake, 3.0);
-        break;
-      case 'savage_leap':
-        this.hero.userData.attack('dash');
-        this.busy = 550;
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0xe0463c, {
-          y: 0.16,
-          startScale: 0.3,
-          endScale: 2.0,
-          duration: 300,
-          opacity: 0.85,
-        });
-        dashForward(4.2);
-        this.hits.push({ id: makeId('hit'),
-          at: this.clock + 190,
-          r: 3.3,
-          arc: 4,
-          n: rankScale,
-          ahead: 0,
-          vfxColor: 0xe0463c,
-          vfxRing: 0xff5a36,
-          vfxSpikes: 0xff6a3d,
-          vfxShake: 4.5,
-          knockback: 0.65,
-        });
-        this.spawnBurstColor(this.hero.position.x, this.hero.position.z, 0xe0463c, 12);
+        this.busy = 2900;
+        for (const [idx, at] of [70, 850, 1750].entries()) {
+          const finisher = idx === 2;
+          this.hits.push({ id: makeId('hit'),
+            at: this.clock + at,
+            r: 3.0,
+            arc: 3.2,
+            n: rankScale,
+            ahead: 0.3,
+            vfxColor: 0xffd45e,
+            vfxSlash: {
+              color: idx === 1 ? 0xfff2b0 : 0xffd45e,
+              wide: finisher,
+              tilt: idx === 1 ? -0.22 : 0.22,
+              scale: finisher ? 0.85 : idx === 1 ? 0.98 : 0.9,
+              spinSign: idx === 1 ? -1 : 1,
+            },
+            vfxRing: finisher ? 0xffd45e : undefined,
+            vfxSpikes: finisher ? 0xffe066 : undefined,
+            vfxShake: finisher ? 4.0 : 2.4,
+            knockback: finisher ? 0.6 : 0.25,
+          });
+        }
+        this.spawnBurstColor(this.hero.position.x, this.hero.position.z, 0xffd45e, 10);
         break;
 
       // ── Assassin ──
       case 'double_stab':
         this.hero.userData.attack('skill1');
-        this.busy = 700;
+        this.busy = 560;
         this.hits.push({ id: makeId('hit'),
           at: this.clock + 170,
           r: 2.4,
           arc: 1.5,
-          n: Math.round(rankScale * 1.25),
+          n: Math.round(rankScale * 1.55),
           ahead: 0.2,
           vfxColor: 0xb788ff,
-          vfxSlash: { color: 0xd0adff, tilt: 0.48, scale: 0.95, spinSign: 1 },
-          knockback: 0.2,
-        });
-        this.hits.push({ id: makeId('hit'),
-          at: this.clock + 410,
-          r: 2.4,
-          arc: 1.5,
-          n: Math.round(rankScale * 1.25),
-          ahead: 0.2,
-          vfxColor: 0xb788ff,
-          vfxSlash: { color: 0xffe47a, tilt: -0.48, scale: 1.0, spinSign: -1 },
+          vfxSlash: { color: 0xd0adff, tilt: 0.48, scale: 1.0, spinSign: 1 },
           vfxShake: 2.6,
-          knockback: 0.35,
+          knockback: 0.3,
         });
         break;
-      case 'shadow_step': {
+      case 'shadow_step':
         this.hero.userData.attack('skill2');
-        this.busy = 480;
+        this.busy = 1450;
+        dashForward(4.2);
+        this.stealthUntil = this.clock + 1200 + rank * 500;
+        this.wolves.forEach((w) => {
+          w.angry = false;
+        });
+        this.hintText = 'دحرجة الظل! تفادي واختفاء قصير';
         this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0x9b6bff, {
           y: 0.2,
           startScale: 0.4,
-          endScale: 2.0,
-          duration: 300,
+          endScale: 2.2,
+          duration: 340,
           opacity: 0.85,
         });
-        this.vfx?.spawnSparks(this.hero.position.x, 1.0, this.hero.position.z, 0x9b6bff, 8, {
+        this.vfx?.spawnAuraPillar(this.hero.position.x, this.hero.position.z, 0x8656eb, {
+          scale: 0.65,
+          endScale: 1.4,
+          duration: 460,
+          opacity: 0.6,
+        });
+        this.vfx?.spawnSparks(this.hero.position.x, 1.0, this.hero.position.z, 0xb788ff, 10, {
           orb: true,
-          duration: 360,
+          duration: 420,
         });
-        const target = this.nearestWolf(10);
-        if (target) {
-          const tx = target.m.position.x - Math.sin(this.facing) * 1.1;
-          const tz = target.m.position.z - Math.cos(this.facing) * 1.1;
-          if (this.insideIsland(tx, tz, 1)) {
-            this.hero.position.x = tx;
-            this.hero.position.z = tz;
-          }
-        } else {
-          dashForward(4.0);
-        }
-        this.hits.push({ id: makeId('hit'),
-          at: this.clock + 130,
-          r: 2.6,
-          arc: 4,
-          n: rankScale,
-          ahead: 0,
-          vfxColor: 0xb788ff,
-          vfxRing: 0x9b6bff,
-          vfxSlash: { color: 0xc9a3ff, wide: true, tilt: 0.16, scale: 1.0 },
-          vfxShake: 3.0,
-        });
-        this.spawnBurstColor(this.hero.position.x, this.hero.position.z, 0x9b6bff, 10);
         break;
-      }
       case 'throwing_dagger':
         this.hero.userData.attack('skill3');
-        this.busy = 520;
+        this.busy = 1250;
         this.spawnProjectile({
           kind: 'throwing_dagger',
           x: this.hero.position.x + Math.sin(this.facing) * 0.5,
@@ -1799,66 +1464,6 @@ export class IslandEngine {
           pierce: true,
           slowMs: 2500,
         });
-        break;
-      case 'stealth':
-        this.hero.userData.attack('selfheal');
-        this.busy = 460;
-        this.stealthUntil = this.clock + rankScale * 1000;
-        this.wolves.forEach((w) => {
-          w.angry = false;
-        });
-        this.hintText = 'تخفٍّ! ضربتك القادمة مضاعفة والذئاب لا تراك';
-        this.vfx?.spawnAuraPillar(this.hero.position.x, this.hero.position.z, 0x8656eb, {
-          scale: 0.65,
-          endScale: 1.4,
-          duration: 460,
-          opacity: 0.65,
-        });
-        this.vfx?.spawnSparks(this.hero.position.x, 1.0, this.hero.position.z, 0xb788ff, 12, {
-          orb: true,
-          upBias: 0.005,
-          duration: 480,
-        });
-        this.vfx?.spawnFloatingTextAt(
-          this.hero.position.x,
-          2.6,
-          this.hero.position.z,
-          'تخفٍّ ×2',
-          '#c9a3ff',
-          1.1
-        );
-        break;
-
-      // ── Hunter ──
-      case 'hunter_trap':
-        this.hero.userData.attack('pick');
-        this.busy = 480;
-        this.spawnHunterTrap(
-          this.hero.position.x + Math.sin(this.facing) * 1.5,
-          this.hero.position.z + Math.cos(this.facing) * 1.5,
-          rankScale
-        );
-        this.hintText = 'تم نصب فخ الصياد على الأرض';
-        break;
-      case 'call_companion':
-        this.hero.userData.attack('warcry');
-        this.busy = 640;
-        this.spawnSummon('wolf', rankScale, 25000);
-        this.hintText = 'لَبّى ذئب الروح نداءك للقتال!';
-        break;
-      case 'volley':
-        this.hero.userData.attack('shoot');
-        this.busy = 620;
-        for (const offset of [-0.18, 0, 0.18]) {
-          this.spawnProjectile({
-            kind: 'pierce_arrow',
-            x: this.hero.position.x + Math.sin(this.facing) * 0.6,
-            z: this.hero.position.z + Math.cos(this.facing) * 0.6,
-            angle: this.facing + offset,
-            speed: 0.027,
-            dmg: rankScale,
-          });
-        }
         break;
 
       // ── Mage ──
@@ -1902,7 +1507,7 @@ export class IslandEngine {
         break;
       case 'aether_barrier':
         this.hero.userData.attack('skill3');
-        this.busy = 600;
+        this.busy = 620;
         this.shieldUntil = this.clock + rankScale * 1000;
         this.shieldReduction = 0.5;
         this.hp = Math.min(this.store.getMaxHp(), this.hp + 25);
@@ -1926,51 +1531,6 @@ export class IslandEngine {
           '#45e696',
           1.1
         );
-        break;
-
-      // ── Necromancer ──
-      case 'summon_skeleton':
-        this.hero.userData.attack('cast');
-        this.busy = 620;
-        this.spawnSummon('skeleton', rankScale, 28000);
-        this.hintText = 'استُدعي هيكل عظمي يقاتل إلى جانبك!';
-        break;
-      case 'bone_spear':
-        this.hero.userData.attack('cast');
-        this.busy = 540;
-        this.spawnProjectile({
-          kind: 'bone_spear',
-          x: this.hero.position.x + Math.sin(this.facing) * 0.6,
-          z: this.hero.position.z + Math.cos(this.facing) * 0.6,
-          angle: this.facing,
-          speed: 0.026,
-          dmg: rankScale,
-          pierce: true,
-        });
-        break;
-      case 'life_drain':
-        this.hero.userData.attack('cast');
-        this.busy = 680;
-        this.hits.push({ id: makeId('hit'),
-          at: this.clock + 240,
-          r: 4.2,
-          arc: 4,
-          n: rankScale,
-          ahead: 0,
-          healOnHit: true,
-          vfxColor: 0x3ce0a3,
-          vfxRing: 0x3ce0a3,
-          vfxShake: 2.8,
-        });
-        this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0x3ce0a3, {
-          y: 0.18,
-          startScale: 0.5,
-          endScale: 4.2,
-          duration: 460,
-          opacity: 0.85,
-          thin: true,
-        });
-        this.spawnBurstColor(this.hero.position.x, this.hero.position.z, 0x3ce0a3, 12);
         break;
     }
 
@@ -2005,71 +1565,93 @@ export class IslandEngine {
     const baseUlt = cls ? 92 + lvlDamage : 70 + lvlDamage;
     const ultColor = cls ? cls.accentColor : 0xff8a1f;
 
-    this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, ultColor, {
-      y: 0.2,
-      startScale: 0.5,
-      endScale: 3.4,
-      duration: 500,
-      opacity: 0.9,
-      thin: true,
-    });
-    this.vfx?.spawnAuraPillar(this.hero.position.x, this.hero.position.z, ultColor, {
-      scale: 0.75,
-      endScale: 1.75,
-      duration: 620,
-      opacity: 0.72,
-    });
+    const knightUlt = cls?.id === 'knight';
+    if (!knightUlt) {
+      this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, ultColor, {
+        y: 0.2,
+        startScale: 0.5,
+        endScale: 3.4,
+        duration: 500,
+        opacity: 0.9,
+        thin: true,
+      });
+      this.vfx?.spawnAuraPillar(this.hero.position.x, this.hero.position.z, ultColor, {
+        scale: 0.75,
+        endScale: 1.75,
+        duration: 620,
+        opacity: 0.72,
+      });
+    }
 
     if (cls?.ultimateId === 'meteor') {
       this.hero.userData.attack('ultimate');
-      this.busy = 1200;
+      this.busy = 1900;
       const tx = near ? near.m.position.x : this.hero.position.x + Math.sin(this.facing) * 4;
       const tz = near ? near.m.position.z : this.hero.position.z + Math.cos(this.facing) * 4;
       this.spawnSkyStrike({ tx, tz, delay: 900, radius: 4.8, dmg: baseUlt + 25, isMeteor: true });
-    } else if (cls?.ultimateId === 'arrow_rain') {
-      this.hero.userData.attack('shoot');
-      this.busy = 750;
-      const cx = near ? near.m.position.x : this.hero.position.x + Math.sin(this.facing) * 4.5;
-      const cz = near ? near.m.position.z : this.hero.position.z + Math.cos(this.facing) * 4.5;
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const r = i === 0 ? 0 : 1.9;
-        this.spawnSkyStrike({
-          tx: cx + Math.cos(a) * r,
-          tz: cz + Math.sin(a) * r,
-          delay: 400 + i * 160,
-          radius: 2.2,
-          dmg: Math.round(baseUlt * 0.42),
-        });
-      }
     } else {
       this.hero.userData.attack('ultimate');
-      const knightUlt = cls?.id === 'knight';
       const assassinUlt = cls?.id === 'assassin';
-      this.busy = knightUlt ? 1300 : assassinUlt ? 2200 : 2800;
+      this.busy = knightUlt ? 1300 : assassinUlt ? 2200 : 1500;
       if (knightUlt) {
         this.shieldUntil = this.clock + 6000;
         this.shieldReduction = 0.6;
-      } else if (cls?.id === 'berserker') {
-        this.bloodRageUntil = this.clock + 10000;
+        const hx = this.hero.position.x;
+        const hz = this.hero.position.z;
+        this.vfx?.spawnShockwave(hx, hz, 0xffd45e, {
+          y: 0.18,
+          startScale: 0.5,
+          endScale: 5.2,
+          duration: 620,
+          opacity: 0.95,
+          thin: true,
+        });
+        this.vfx?.spawnShockwave(hx, hz, 0xfff2b0, {
+          y: 0.15,
+          startScale: 0.8,
+          endScale: 3.9,
+          duration: 470,
+          opacity: 0.7,
+        });
+        this.vfx?.spawnShockwave(hx, hz, 0xffe066, {
+          y: 0.21,
+          startScale: 1.0,
+          endScale: 6.4,
+          duration: 780,
+          opacity: 0.5,
+          thin: true,
+        });
+        this.vfx?.spawnAuraPillar(hx, hz, 0xffe066, {
+          scale: 0.7,
+          endScale: 2.05,
+          duration: 540,
+          opacity: 0.55,
+        });
+        this.vfx?.spawnSparks(hx, 0.35, hz, 0xffd45e, 18, {
+          spike: true,
+          speed: 0.009,
+          upBias: 0.012,
+          gravity: 0.000028,
+          scale: 1.55,
+          duration: 620,
+        });
+        this.spawnBurstColor(hx, hz, 0xffd45e, 14);
       } else if (assassinUlt) {
         this.stealthUntil = this.clock + 5000;
-      } else if (cls?.id === 'necromancer') {
-        this.spawnSummon('skeleton', 18, 28000);
-        this.spawnSummon('skeleton', 18, 28000);
       }
 
       this.hits.push({ id: makeId('hit'),
-        at: this.clock + (knightUlt ? 620 : assassinUlt ? 1500 : 1540),
+        at: this.clock + (knightUlt ? 620 : assassinUlt ? 1500 : 1000),
         r: cls ? 4.6 : 3.8,
         arc: 4,
         n: baseUlt,
         ahead: 1.2,
-        healOnHit: cls?.id === 'necromancer',
-        stunMs: cls?.id === 'knight' ? 2500 : undefined,
+        stunMs: knightUlt ? 2500 : undefined,
         vfxColor: ultColor,
         vfxRing: ultColor,
-        vfxSlash: { color: ultColor, wide: true, tilt: 0.08, scale: 1.55 },
+        vfxSlash: knightUlt
+          ? undefined
+          : { color: ultColor, wide: true, tilt: 0.08, scale: 1.55 },
         vfxSpikes: ultColor,
         vfxShake: 6.5,
         knockback: 0.85,

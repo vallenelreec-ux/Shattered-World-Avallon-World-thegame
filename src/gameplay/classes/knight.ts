@@ -27,7 +27,7 @@ export const knight: ClassDef = {
     heavy: 'Sword combo',
     skill1: 'Shield bash',
     skill2: 'Sword block',
-    skill3: 'Sword slash B',
+    skill3: 'Sword combo',
     ultimate: 'Shield break',
     hit: 'Hit chest',
     death: 'Death',

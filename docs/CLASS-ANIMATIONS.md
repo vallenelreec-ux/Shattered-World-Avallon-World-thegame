@@ -36,7 +36,7 @@ IslandEngine.triggerSkill(id)
 | ثقيل (`heavy`) | `Sword combo` | `Throw` | `Spell raise` |
 | مهارة 1 (`skill1`) | `Shield bash` | `Sword slash A` | `Spell cast` |
 | مهارة 2 (`skill2`) | `Sword block` | `Roll` | `Spell raise` |
-| مهارة 3 (`skill3`) | `Sword slash B` | `Throw` | `Spell lower` |
+| مهارة 3 (`skill3`) | `Sword combo` | `Throw` | `Spell lower` |
 | Ultimate | `Shield break` | `Slide` | `Spell idle` |
 | إصابة | `Hit chest` | `Hit head` | `Hit chest` |
 | موت | `Death` | `Death` | `Death` |
@@ -45,7 +45,7 @@ IslandEngine.triggerSkill(id)
 
 | الفئة | `skill1` | `skill2` | `skill3` | Ultimate |
 |---|---|---|---|---|
-| الفارس | `shield_bash` | `fortress` | `holy_charge` | `earth_cleave` |
+| الفارس | `shield_bash` | `fortress` | `blade_storm` | `earth_cleave` |
 | القاتل | `double_stab` | `shadow_step` | `throwing_dagger` | `shadow_dance` |
 | الساحر | `arcane_bolt` | `pyroblast` | `aether_barrier` | `meteor` |
 
@@ -59,18 +59,18 @@ IslandEngine.triggerSkill(id)
 |---|---|---|---|
 | خفيف | 320–420ms | فوري/حسب السلاح | `slash`/`cast` |
 | ثقيل | 620–700ms | ~240ms | `whirl` |
-| `shield_bash` | 420ms | فوري | knockback |
-| `fortress` | 520ms | — | درع |
-| `holy_charge` | 640ms | ~300ms | تقدّم + ضربة |
-| `double_stab` | 420ms | فوري | — |
-| `shadow_step` | 260ms | — | تفادي/انتقال |
-| `throwing_dagger` | 460ms | projectile | خنجر طائر |
-| `arcane_bolt` | 520ms | projectile | — |
+| `shield_bash` | 760ms | 260ms | ضرر + stun + knockback |
+| `fortress` | 1150ms | — | درع 60% + هالة |
+| `blade_storm` | 2900ms | 70/850/1750ms | 3 ضربات (Sword combo) |
+| `double_stab` | 560ms | 170ms | طعنة سريعة + crit |
+| `shadow_step` | 1450ms | — | دحرجة + اختفاء |
+| `throwing_dagger` | 1250ms | projectile | خنجر طائر + slow |
+| `arcane_bolt` | 520ms | projectile | AoE صغير |
 | `pyroblast` | 700ms | 240ms | AoE نار |
-| `aether_barrier` | 600ms | — | حماية 50% + شفاء |
+| `aether_barrier` | 620ms | — | حماية 50% + شفاء |
 | Ultimate فارس | 1300ms | 620ms | درع 6s + stun |
 | Ultimate قاتل | 2200ms | 1500ms | `Slide` + stealth |
-| Ultimate ساحر | 1200ms | 900ms | نيزك |
+| Ultimate ساحر | 1900ms | 900ms | نيزك |
 
 هاد الجدول وصفي؛ المصدر هو `switch` فـ `triggerSkill` و`triggerUltimate`.
 
@@ -83,11 +83,11 @@ IslandEngine.triggerSkill(id)
 | الفعل | الـ clip |
 |---|---|
 | `dash` / `backstep` | `Roll` |
-| `warcry` | `Shield break` |
-| `selfheal` | `Spell idle` |
 | `chop` / `mine` / `pick` | `Sword attack` |
 
 هادشي كيمنع أي رجوع للـ tilt/spin القديم.
+
+> ملاحظة: `dash`/`backstep` بقاو غير كأفعال داخلية محتملة؛ ما بقاتش عندهم مهارة `ActiveSkillId`.
 
 ---
 
@@ -109,9 +109,10 @@ IslandEngine.triggerSkill(id)
 |---|---|
 | `npx tsc --noEmit` | ✅ 0 أخطاء |
 | `npm run build` | ✅ |
-| الفارس: `shield_bash` / `fortress` / `holy_charge` / Ultimate | ✅ الـ Hips كيتبدّل فـ كل clip، والدرع كيتفعّل |
+| الفارس: `shield_bash` / `fortress` / `blade_storm` / Ultimate | ✅ الـ Hips كيتبدّل فـ كل clip، والدرع كيتفعّل |
 | القاتل: `double_stab` / `shadow_step` / `throwing_dagger` / Ultimate | ✅ + projectile `throwing_dagger` كيتخلق |
 | الساحر: `arcane_bolt` / `pyroblast` / `aether_barrier` / Ultimate | ✅ + projectile/نيزك |
+| حفظ قديم (level 7) | ✅ كيتصفّر القتال، الكيت الجديد Rank 1، والنقاط كتعاود تت calculer (3) |
 | console errors | ✅ 0 |
 
 القياس كان على quaternion ديال `Hips` قبل/بعد كل مهارة: كل clip كيعطي دوران مختلف، ماشي نفس الوضعية.

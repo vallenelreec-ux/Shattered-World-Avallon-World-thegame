@@ -91,58 +91,23 @@ export interface GameSettings {
 
 export type WeaponId = 'sword' | 'bow' | 'staff';
 
-export type ClassId =
-  | 'adventurer'
-  | 'knight'
-  | 'berserker'
-  | 'assassin'
-  | 'hunter'
-  | 'mage'
-  | 'necromancer';
+export type ClassId = 'adventurer' | 'knight' | 'assassin' | 'mage';
 
 export type ResourceKind = 'aura' | 'mana';
 
 export type ActiveSkillId =
-  // Sword
-  | 'slash'
-  | 'whirl'
-  | 'warcry'
-  // Bow
-  | 'piercing_arrow'
-  | 'triple_shot'
-  | 'backstep'
-  // Staff
-  | 'fireball'
-  | 'frost_wave'
-  | 'magic_shield'
-  // General
-  | 'dash'
-  | 'selfheal'
   // Knight
   | 'shield_bash'
   | 'fortress'
-  | 'holy_charge'
-  // Berserker
-  | 'blood_cleave'
-  | 'blood_rage'
-  | 'savage_leap'
+  | 'blade_storm'
   // Assassin
   | 'double_stab'
   | 'shadow_step'
   | 'throwing_dagger'
-  | 'stealth'
-  // Hunter
-  | 'hunter_trap'
-  | 'call_companion'
-  | 'volley'
   // Mage
   | 'arcane_bolt'
   | 'pyroblast'
-  | 'aether_barrier'
-  // Necromancer
-  | 'summon_skeleton'
-  | 'bone_spear'
-  | 'life_drain';
+  | 'aether_barrier';
 
 export type UltimateId =
   | 'shatter_earth'
