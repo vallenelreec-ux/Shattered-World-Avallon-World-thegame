@@ -86,12 +86,11 @@ export const ZONES: Record<RegionId, ZoneDefinition> = {
 };
 
 /**
- * The 13 stable anchors of the runtime manifest, enriched with the zone they
+ * The 12 current anchors of the runtime manifest, enriched with the zone they
  * belong to. Coordinates must match `getRuntimeManifestAnchors()` exactly.
  */
 export const LANDMARKS: ZoneLandmark[] = [
   { id: 'beach_spawn', labelAr: 'نقطة الظهور', labelEn: 'Beach spawn', kind: 'spawn', x: BEACH.x, z: BEACH.z, zone: zoneAt(BEACH.x, BEACH.z) },
-  { id: 'campfire', labelAr: 'نار المخيم', labelEn: 'Campfire', kind: 'landmark', x: BEACH.x + 3, z: BEACH.z - 1, zone: zoneAt(BEACH.x + 3, BEACH.z - 1) },
   { id: 'elder', labelAr: 'الشيخ', labelEn: 'Elder', kind: 'npc', x: NPCS.elder.x, z: NPCS.elder.z, zone: zoneAt(NPCS.elder.x, NPCS.elder.z) },
   { id: 'farm', labelAr: 'المزرعة', labelEn: 'Farm', kind: 'landmark', x: FARM.x, z: FARM.z, zone: zoneAt(FARM.x, FARM.z) },
   { id: 'house', labelAr: 'البيت', labelEn: 'House', kind: 'building', x: FARM.x - 4, z: FARM.z - 7, zone: zoneAt(FARM.x - 4, FARM.z - 7) },

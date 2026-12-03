@@ -11,6 +11,9 @@ export type WarriorActionType =
   | 'shoot'
   | 'cast'
   | 'backstep'
+  | 'skill1'
+  | 'skill2'
+  | 'skill3'
   | 'chop'
   | 'mine'
   | 'pick';
@@ -972,6 +975,9 @@ export function createWarrior(): WarriorRig {
     shoot: 550,
     cast: 650,
     backstep: 520,
+    skill1: 900,
+    skill2: 900,
+    skill3: 900,
     chop: 700,
     mine: 800,
     pick: 900,

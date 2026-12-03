@@ -35,12 +35,19 @@ export function loadFikitClips(
 ): Promise<FikitClipSet> {
   let pending = clipCache.get(url);
   if (!pending) {
-    pending = fetch(url).then((res) => {
-      if (!res.ok) {
-        throw new Error(`[fikitAnim] failed to load ${url}: ${res.status}`);
-      }
-      return res.json() as Promise<FikitClipSet>;
-    });
+    const loadSet = (assetUrl: string) =>
+      fetch(assetUrl).then((res) => {
+        if (!res.ok) {
+          throw new Error(`[fikitAnim] failed to load ${assetUrl}: ${res.status}`);
+        }
+        return res.json() as Promise<FikitClipSet>;
+      });
+    pending =
+      url === '/assets/animations/combat.json'
+        ? Promise.all([loadSet(url), loadSet('/assets/animations/sneak.json')]).then(
+            ([combat, sneak]) => ({ ...combat, ...sneak })
+          )
+        : loadSet(url);
     clipCache.set(url, pending);
   }
   return pending;

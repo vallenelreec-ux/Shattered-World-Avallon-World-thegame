@@ -3,9 +3,11 @@ import {
   CheckCircle2,
   Crown,
   Eye,
+  Gamepad2,
   Globe,
   Info,
   Lock,
+  LogOut,
   ScrollText,
   Sparkles,
   Swords,
@@ -69,6 +71,7 @@ interface GameModalProps {
   engine: IslandEngine | null;
   onClose: () => void;
   onOpenModal: (m: ModalView) => void;
+  onExitToCharacters: () => void;
 }
 
 export const GameModal: React.FC<GameModalProps> = ({
@@ -78,6 +81,7 @@ export const GameModal: React.FC<GameModalProps> = ({
   engine,
   onClose,
   onOpenModal,
+  onExitToCharacters,
 }) => {
   const [questTab, setQuestTab] = useState<QuestCategory | 'completed'>('main');
   const [skillsTab, setSkillsTab] = useState<'combat' | 'crafts'>('combat');
@@ -888,8 +892,8 @@ export const GameModal: React.FC<GameModalProps> = ({
               <div className="rounded-xl border border-[#ffd45e]/35 bg-black/25 p-3 text-xs leading-relaxed text-white/85">
                 {tr(
                   lang,
-                  'اختر فئتك قبل ما تبدا المغامرة. الاختيار نهائي فـ هاد الحفظ: كيحدد الموديل، السلاح، نقاط الصحة والهجوم، والمهارات اللي غادي تفتح.',
-                  'Choose your class before the adventure starts. This pick is permanent for this save: it sets your model, weapon, HP/ATK, and the skills you unlock.'
+                  'اختار فئة هاد الشخصية قبل المغامرة. كل شخصية عندها تقدمها وحفظها المستقل، والفئة كتحدد الموديل والسلاح والمهارات.',
+                  'Choose this character’s class before the adventure. Each character has independent progress and a separate save; class sets the model, weapon, and skills.'
                 )}
               </div>
 
@@ -1338,6 +1342,7 @@ export const GameModal: React.FC<GameModalProps> = ({
               viewMode: 'close' as const,
               soundEnabled: true,
               language: 'ar' as const,
+              showJoystick: true,
             };
             return (
               <div className="space-y-4">
@@ -1373,7 +1378,39 @@ export const GameModal: React.FC<GameModalProps> = ({
                   </div>
                 </div>
 
-                {/* 2. Sound: On / Off */}
+                {/* 2. Movement joystick: Show / Hide */}
+                <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
+                  <div className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
+                    <Gamepad2 className="h-4 w-4 text-[#56ccf2]" />
+                    <span>{isEn ? 'Movement Joystick' : 'عصا التحكم'}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => store.updateSettings({ showJoystick: true })}
+                      className={`rounded-xl border py-2 text-xs font-bold transition ${
+                        st.showJoystick
+                          ? 'border-[#45e696] bg-[#45e696] text-[#092014]'
+                          : 'border-white/15 bg-black/30 text-white/80 hover:border-[#45e696]/60'
+                      }`}
+                    >
+                      {isEn ? 'Show' : 'إظهار'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => store.updateSettings({ showJoystick: false })}
+                      className={`rounded-xl border py-2 text-xs font-bold transition ${
+                        !st.showJoystick
+                          ? 'border-[#ff6b5f] bg-[#ff6b5f] text-[#220705]'
+                          : 'border-white/15 bg-black/30 text-white/80 hover:border-[#ff6b5f]/60'
+                      }`}
+                    >
+                      {isEn ? 'Hide' : 'إخفاء'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* 3. Sound: On / Off */}
                 <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
                   <div className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
                     {st.soundEnabled ? (
@@ -1409,7 +1446,7 @@ export const GameModal: React.FC<GameModalProps> = ({
                   </div>
                 </div>
 
-                {/* 3. Language: Arabic / English */}
+                {/* 4. Language: Arabic / English */}
                 <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
                   <div className="mb-2 flex items-center gap-2 text-sm font-bold text-white">
                     <Globe className="h-4 w-4 text-[#56ccf2]" />
@@ -1441,7 +1478,17 @@ export const GameModal: React.FC<GameModalProps> = ({
                   </div>
                 </div>
 
-                {/* 4. Credits */}
+                {/* Return to the account's character list without clearing this save. */}
+                <button
+                  type="button"
+                  onClick={onExitToCharacters}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#e8b04a]/40 bg-[#e8b04a]/10 px-4 py-3 text-sm font-bold text-[#ffd45e] transition hover:bg-[#e8b04a]/20"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>{isEn ? 'Exit to Character Selection' : 'الخروج لاختيار الشخصية'}</span>
+                </button>
+
+                {/* 5. Credits */}
                 <div className="rounded-xl border border-[#e8b04a]/35 bg-[#1a140a]/70 p-3.5">
                   <div className="mb-1.5 flex items-center gap-2 text-sm font-bold text-[#ffd45e]">
                     <Info className="h-4 w-4" />
@@ -1449,13 +1496,12 @@ export const GameModal: React.FC<GameModalProps> = ({
                   </div>
                   <div className="space-y-1 text-xs leading-relaxed text-white/80">
                     <p>
-                      <strong className="text-white">Avallon World</strong> —{' '}
-                      {isEn ? 'Starter Island RPG' : 'جزيرة البداية'}
+                      <strong className="text-white">Shattered World</strong>
                     </p>
                     <p>
                       {isEn
-                        ? 'Game Concept & Design: Youssef'
-                        : 'فكرة وتصميم اللعبة: يوسف'}
+                        ? 'Game created by Youssef Karmad'
+                        : 'اللعبة من إنجاز يوسف كرمد'}
                     </p>
                     <p className="text-[11px] text-white/55">
                       {isEn

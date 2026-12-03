@@ -11,6 +11,14 @@
     "duration": 0.933,
     "bones": 22
   },
+  "Crouch": {
+    "duration": 2.933,
+    "bones": 22
+  },
+  "Crouch walk": {
+    "duration": 2.0,
+    "bones": 22
+  },
   "Jog": {
     "duration": 0.933,
     "bones": 22

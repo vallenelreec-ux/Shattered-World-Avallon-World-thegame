@@ -86,6 +86,7 @@ export interface GameSettings {
   viewMode: GameViewMode;
   soundEnabled: boolean;
   language: GameLanguage;
+  showJoystick: boolean;
 }
 
 export type WeaponId = 'sword' | 'bow' | 'staff';
@@ -128,6 +129,7 @@ export type ActiveSkillId =
   // Assassin
   | 'double_stab'
   | 'shadow_step'
+  | 'throwing_dagger'
   | 'stealth'
   // Hunter
   | 'hunter_trap'
@@ -254,6 +256,7 @@ export interface ClassDef {
   id: Exclude<ClassId, 'adventurer'>;
   name: string;
   englishName: string;
+  icon: string;
   resource: ResourceKind;
   resourceLabel: string;
   preferredWeapon: WeaponId;

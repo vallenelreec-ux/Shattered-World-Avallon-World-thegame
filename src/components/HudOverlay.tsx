@@ -12,6 +12,7 @@ import {
   Shield,
   Sparkles,
   Swords,
+  UserRound,
   Users,
   Zap,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ interface HudOverlayProps {
   hud: HudSnapshot;
   engine: IslandEngine | null;
   store: GameStore;
+  characterName: string;
   onOpenModal: (modal: ModalView) => void;
 }
 
@@ -45,6 +47,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   hud,
   engine,
   store,
+  characterName,
   onOpenModal,
 }) => {
   const mapRef = useRef<HTMLCanvasElement | null>(null);
@@ -89,6 +92,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
   const pocketId = save.quickPocketItem;
   const pocketCount = pocketId ? save.items[pocketId] || 0 : 0;
+  const showJoystick = save.settings?.showJoystick ?? true;
+
+  useEffect(() => {
+    if (!showJoystick) engine?.setAnalogInput(0, 0);
+  }, [engine, showJoystick]);
 
   return (
     <div
@@ -106,62 +114,28 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
       {/* TOP RIGHT: Resources, Minimap, Quick Farm & Speed Controls */}
       <div className="pointer-events-none absolute top-3 right-3 flex flex-col items-end gap-2">
-        <div className="pointer-events-auto grid grid-cols-3 gap-x-3 gap-y-1 rounded-xl border border-white/15 bg-[#0d1720]/90 px-3 py-2 text-xs shadow-lg sm:text-[13px]">
-          <span className="flex items-center gap-1">
-            <span className="text-white/75">{tr(lang, 'خشب', 'Wood')}</span>
-            <b className="font-bold text-[#e8b04a] tabular-nums">
-              {save.items.wood}
-            </b>
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="text-white/75">{tr(lang, 'حجر', 'Stone')}</span>
-            <b className="font-bold text-[#e8b04a] tabular-nums">
-              {save.items.stone}
-            </b>
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="text-white/75">{tr(lang, 'معدن', 'Ore')}</span>
-            <b className="font-bold text-[#e8b04a] tabular-nums">
-              {save.items.ore}
-            </b>
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="text-white/75">{tr(lang, 'أعشاب', 'Herbs')}</span>
-            <b className="font-bold text-[#7fd08a] tabular-nums">
-              {save.items.herb}
-            </b>
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="text-white/75">{tr(lang, 'ماء', 'Water')}</span>
-            <b className="font-bold text-[#58c8ff] tabular-nums">
-              {save.items.water}
-            </b>
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="text-white/75">{tr(lang, 'ذهب', 'Gold')}</span>
-            <b className="font-bold text-[#ffd45e] tabular-nums">
-              {save.gold}
-            </b>
-          </span>
+        <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-white/15 bg-[#0d1720]/90 px-3 py-2 text-xs shadow-lg sm:text-[13px]">
+          <span className="text-white/75">{tr(lang, 'ذهب', 'Gold')}</span>
+          <b className="font-bold text-[#ffd45e] tabular-nums">{save.gold}</b>
         </div>
 
-        {!hud.indoors && (
-          <div className="flex flex-col items-end gap-1.5">
-            <div className="overflow-hidden rounded-xl border border-white/15 bg-[#0d1720]/90 p-1 shadow-lg">
-              <canvas
-                ref={mapRef}
-                width={208}
-                height={208}
-                aria-label={tr(lang, 'خريطة الجزيرة', 'Island Minimap')}
-                className="block h-[92px] w-[92px] rounded-lg sm:h-[104px] sm:w-[104px]"
-              />
-              <div className="mt-1 flex items-center justify-center gap-1 text-[11px] font-semibold text-white/85">
-                <Compass className="h-3 w-3 text-[#e8b04a]" />
-                <span>{tName(lang, hud.region)}</span>
-              </div>
+        <div className="flex flex-col items-end gap-1.5">
+          <div className="overflow-hidden rounded-xl border border-white/20 bg-[#0d1720]/95 p-1.5 shadow-lg">
+            <canvas
+              ref={mapRef}
+              width={208}
+              height={208}
+              aria-label={tr(lang, hud.indoors ? 'خريطة البيت' : 'خريطة الجزيرة', hud.indoors ? 'House Minimap' : 'Island Minimap')}
+              className="block h-[112px] w-[112px] rounded-lg sm:h-[128px] sm:w-[128px]"
+            />
+            <div className="mt-1 flex items-center justify-center gap-1 text-[11px] font-semibold text-white/90">
+              <Compass className="h-3 w-3 text-[#e8b04a]" />
+              <span>{tName(lang, hud.region)}</span>
             </div>
+          </div>
 
-            <div className="pointer-events-auto flex w-[100px] flex-col gap-1 sm:w-[112px]">
+          <div className="pointer-events-auto flex w-[120px] flex-col gap-1 sm:w-[136px]">
+            {!hud.indoors && (
               <button
                 type="button"
                 onClick={() => engine?.teleportToFarm()}
@@ -169,41 +143,27 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               >
                 {isEn ? 'To Farm' : 'إلى المزرعة'}
               </button>
-              <button
-                type="button"
-                onClick={() => engine?.toggleFastMode()}
-                className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition active:scale-95 ${
-                  hud.fastMode
-                    ? 'border-[#e8b04a] bg-[#e8b04a] text-[#141008]'
-                    : 'border-white/25 bg-[#0d1720]/90 text-white/90 hover:border-[#e8b04a]'
-                }`}
-              >
-                {isEn ? 'Speed ×20' : 'تسريع ×20'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenModal({ view: 'settings' })}
-                className="flex items-center justify-center gap-1 rounded-lg border border-white/25 bg-[#0d1720]/90 px-2 py-1 text-[11px] font-semibold text-white/90 transition hover:border-[#e8b04a] hover:text-[#e8b04a] active:scale-95"
-              >
-                <Settings className="h-3.5 w-3.5" />
-                <span>{isEn ? 'Settings' : 'الإعدادات'}</span>
-              </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenModal({ view: 'settings' })}
+              className="flex items-center justify-center gap-1 rounded-lg border border-white/25 bg-[#0d1720]/90 px-2 py-1 text-[11px] font-semibold text-white/90 transition hover:border-[#e8b04a] hover:text-[#e8b04a] active:scale-95"
+            >
+              <Settings className="h-3.5 w-3.5" />
+              <span>{isEn ? 'Settings' : 'الإعدادات'}</span>
+            </button>
           </div>
-        )}
+        </div>
       </div>
 
       {/* TOP LEFT: Hero Status, Navigation & Quest Tracker */}
       <div className="pointer-events-none absolute top-3 left-3 flex flex-col items-start gap-2">
         <div className="pointer-events-auto w-[198px] rounded-xl border border-white/15 bg-[#0d1720]/90 px-3 py-2.5 shadow-lg sm:w-[224px]">
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Shield
-                className="h-3.5 w-3.5 shrink-0"
-                style={{ color: classDef ? classDef.accentHex : '#e8b04a' }}
-              />
-              <span className="text-xs font-bold text-white">
-                {classDef ? classDef.name : tr(lang, 'مغامر', 'Adventurer')}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <UserRound className="h-3.5 w-3.5 shrink-0 text-white/70" />
+              <span className="truncate text-xs font-bold text-white">
+                {characterName || tr(lang, 'شخصيتي', 'My Character')}
               </span>
             </div>
             <span className="text-[11px] font-bold text-[#e8b04a] tabular-nums">
@@ -213,7 +173,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
           <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-black/30 px-2 py-1 text-[11px]">
             <span className="font-semibold text-white/90">
-              {weaponDef.icon} {weaponDef.name}
+              {classDef?.icon || '🧭'} {classDef?.name || tr(lang, 'مغامر', 'Adventurer')}
             </span>
             {save.playerClass === 'adventurer' ? (
               <button
@@ -269,22 +229,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   isMana ? 'bg-[#43b9f5]' : 'bg-[#e89a1c]'
                 }`}
                 style={{ width: `${resPct}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Ultimate Charge */}
-          <div className="mb-1.5">
-            <div className="mb-0.5 flex items-center justify-between text-[10px] text-white/80">
-              <span>{tr(lang, 'شحن النهائية', 'Ultimate')}</span>
-              <span className="font-bold text-[#ffd45e] tabular-nums">
-                {hud.ultCharge}%
-              </span>
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/50">
-              <div
-                className="h-full bg-[#ffd45e] transition-all duration-150"
-                style={{ width: `${Math.min(100, hud.ultCharge)}%` }}
               />
             </div>
           </div>
@@ -427,17 +371,19 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         )}
       </div>
 
-      {/* BOTTOM LEFT: LDOE Analog Joystick + AUTO + Crouch */}
+      {/* BOTTOM LEFT: Optional LDOE Analog Joystick + AUTO + Crouch */}
       <div className="pointer-events-none absolute bottom-4 left-4 flex items-end gap-2.5 sm:bottom-5 sm:left-5">
-        <div className="pointer-events-auto flex flex-col items-center gap-1">
-          <LdoeJoystick
-            disabled={hud.dead}
-            onMove={(sx, sy) => engine?.setAnalogInput(sx, sy)}
-          />
-          <span className="hidden text-[10px] font-medium text-white/60 sm:block">
-            {tr(lang, 'اسحب أو WASD', 'Drag or WASD')}
-          </span>
-        </div>
+        {showJoystick && (
+          <div className="pointer-events-auto flex flex-col items-center gap-1">
+            <LdoeJoystick
+              disabled={hud.dead}
+              onMove={(sx, sy) => engine?.setAnalogInput(sx, sy)}
+            />
+            <span className="hidden text-[10px] font-medium text-white/60 sm:block">
+              {tr(lang, 'اسحب أو WASD', 'Drag or WASD')}
+            </span>
+          </div>
+        )}
 
         <div className="pointer-events-auto mb-2 flex flex-col gap-2">
           {!hud.indoors && (
@@ -466,7 +412,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             type="button"
             disabled={hud.dead}
             onClick={() => engine?.toggleCrouch()}
-            title="وضع التسلل لتقليل انتباه الذئاب (+25% ضربة مباغتة) (C)"
+            title={tr(lang, 'التسلل: سرعة 45%، مدى اكتشاف الأعداء 20%، وضربة مباغتة +25% (C)', 'Sneak: 45% speed, 20% enemy detection range, +25% ambush damage (C)')}
             className={`relative flex h-12 w-12 flex-col items-center justify-center rounded-full border-2 text-[10px] font-bold transition active:scale-95 disabled:opacity-40 ${
               hud.crouching
                 ? 'border-[#ffd45e] bg-[#2a1f0b] text-[#ffd45e]'
@@ -608,7 +554,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             title={
               pocketId
                 ? `${tr(lang, 'الجيب السريع', 'Quick Pocket')}: ${tItem(lang, pocketId)} (F)`
-                : tr(lang, 'اضغط لتعيين طعام أو جرعة من الحقيبة', 'Assign food or potion from Bag')
+                : tr(lang, 'اضغط لاختيار أي مستهلك من الحقيبة', 'Choose any consumable from Bag')
             }
             className={`relative flex h-13 w-13 flex-col items-center justify-center rounded-2xl border-2 transition active:scale-95 disabled:opacity-40 sm:h-14 sm:w-14 ${
               pocketId && pocketCount > 0

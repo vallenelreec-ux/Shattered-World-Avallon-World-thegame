@@ -53,19 +53,21 @@ house → beach → region (forest/plains/farm/volcano) → outside
 
 ---
 
-## 4. المعالم (13 anchor)
+## 4. المعالم (12 anchor حالياً)
 
 كل معلم مرتبط بمنطقته أوتوماتيكياً عبر `zoneAt`:
 
 | Zone | المعالم |
 |---|---|
-| `beach` | `beach_spawn`, `campfire`, `elder` |
+| `beach` | `beach_spawn`, `elder` |
 | `farm` | `farm`, `house`, `house_door`, `well`, `farm_gate`, `salem` |
 | `plains` | `arthur` |
 | `house` | `room`, `room_door` |
 | `volcano` | `volcano` |
 
 الإحداثيات مطابقة 100% لـ `getRuntimeManifestAnchors()` فـ `IslandEngine`.
+
+نار المخيم الأصلية تحيدات بطلب المستخدم. ملف baseline ديال v1 باقي كيوثق الجزيرة الأصلية، لذلك مقارنة anchors ديال baseline غتبين هاد الحذف كاختلاف مقصود.
 
 ---
 
@@ -82,10 +84,10 @@ npm run verify:zones -- docs/island-runtime-manifest.json
 | Outline (220 نقطة) | ✅ max delta = **1.42e-14** |
 | Region grid (2,812 خلية) | ✅ **0 اختلاف** |
 | Zone bounds مقابل الشبكة | ✅ كل zone بنفس عدد الخلايا |
-| Anchors (13) | ✅ إحداثيات + zone بلا اختلاف |
+| Anchors | ✅ المعالم الحالية مطابقة؛ حذف campfire من baseline مسجل كاختلاف موافق عليه |
 | Baseline status | ✅ `match` |
 
-هاد الاختبار كيشتغل بـ `tsx` بلا متصفح ولا WebGL، وكيرجع exit code 1 إلا كان أي اختلاف.
+هاد الاختبار كيشتغل بـ `tsx` بلا متصفح ولا WebGL، وكيرجع exit code 1 إلا كان أي اختلاف غير مصرح به.
 
 ---
 

@@ -181,21 +181,23 @@ https://polyfork.dev/cdn/anim-<slug>.json     # مثال: anim-sword-attack.json
 |---|---|---|---|
 | **الموديل** | `human-knight.glb` | `human-assassin.glb` | `human-mage.glb` |
 | **السلاح** | سيف + درع طائرة ورقية | خنجر (`stiletto-dagger`) + خناجر رمي | عصا (`magic-wand` / `living-wood-druid-staff`) |
-| **المورد** | هالة (Aura) | هالة (Aura) | هالة دابا، مانا من بعد |
+| **المورد** | هالة (Aura) | هالة (Aura) | مانا (Mana 140) |
 | **HP** | 140 | 95 | 85 |
 | **ATK** | 12 | 15 | 16 (سحري) |
 | **DEF** | 8 | 4 | 3 |
 | **السرعة** | 0.90× | 1.20× | 1.00× |
 | **الهجوم الأساسي** | `Sword slash A` | `Sword slash B` (خنجر) | `Spell cast` |
-| **الثقيل** | `Sword combo` | `Throw` (خنجر مرمي) | `Spell cast` مكبّر |
-| **مهارة 1** | `Shield bash` | `Roll` (تفادي) | `Spell raise` + نار |
-| **مهارة 2** | `Sword block` | `Punch cross` / `Kick` | `Spell idle` (درع سحري) |
+| **الثقيل** | `Sword combo` | `Throw` (خنجر مرمي) | `Spell raise` |
+| **مهارة 1** | `Shield bash` | `Sword slash A` | `Spell cast` |
+| **مهارة 2** | `Sword block` | `Roll` (تفادي) | `Spell raise` |
+| **مهارة 3** | `Sword slash B` | `Throw` (خنجر) | `Spell lower` |
+| **Ultimate** | `Shield break` | `Slide` | `Spell idle` |
 | **الموت** | `Death` | `Death` | `Death` |
 | **الإصابة** | `Hit chest` | `Hit head` | `Hit chest` |
 
 ### لماذا هاد التلاثة؟
 - **القاتل كيحل مشكل القوس:** `Throw` ولا أنيميشن رمي خنجر طبيعي، بلا ما نستعملو قوس بلا clips.
-- كل فئة عندها **أنيميشن كامل** من الـ33 clip المحليين: سيف/درع، خنجر/رمي/تفادي، سحر.
+- كل فئة عندها **أنيميشن كامل** من الـ35 clip المحليين: سيف/درع، خنجر/رمي/تفادي، سحر.
 - ستايل بصري متمايز: مدرّع / رشيق خفيف / غامض.
 - الموديلات كلها Human بنفس الـ rig (22 عظمة) → نفس الـ mapping ونفس الـ scale.
 
@@ -209,18 +211,21 @@ https://polyfork.dev/cdn/anim-<slug>.json     # مثال: anim-sword-attack.json
 ### المرحلة 1 — الأساس
 - [x] نسخ الموديلات: `human-knight.glb`, `human-assassin.glb`, `human-mage.glb` + الأسلحة.
 - [x] تحميل `clips.json` وتقطيع الـ clips المحتاجين → `public/assets/animations/combat.json`.
+- [x] إضافة `Crouch` و`Crouch walk` محلياً في `public/assets/animations/sneak.json` وربطهما بزر C.
 - [x] `src/anim/fikitAnim.ts`: تحميل + mapping بالعظام + crossFade + hips in-place.
 
 ### المرحلة 2 — الفئات
 - [x] `ClassDef` فـ `src/gameplay/classes/`: id, name, model, weapon, stats, clips.
 - [x] 3 تعريفات: `knight.ts` / `assassin.ts` / `mage.ts`.
-- [ ] شاشة اختيار الفئة عند الدخول (3 كاردات) — بروتوتايب فـ `lab/`.
-- [ ] ربط الفئة بالهيرو (الموديل + الإحصائيات + المهارات).
+- [x] شاشة اختيار الفئة عند الدخول (3 كاردات) + حساب محلي وشخصيات (`StartScreen`).
+- [x] ربط الفئة بالهيرو (الموديل + الإحصائيات + المهارات).
 
 ### المرحلة 3 — القتال
-- [ ] هجوم خفيف/ثقيل لكل فئة مع توقيت الـ VFX.
-- [ ] إصابة (`Hit`) + موت (`Death`) + إحياء (`Get up`).
-- [ ] مهارات الفئة (bash / roll / spell).
+- [x] هجوم خفيف/ثقيل لكل فئة مع توقيت الـ VFX.
+- [x] إصابة (`Hit`) + موت (`Death`).
+- [x] مهارات الفئة: 3 مهارات + Ultimate لكل فئة، مربوطة بـ clips من `combat.json`.
+- [x] القاتل: `throwing_dagger` بـ`Throw` + projectile.
+- [ ] إحياء (`Get up`) — مازال.
 
 ### المرحلة 4 — الجزيرة
 - [ ] الحفاظ على الخريطة والموارد والمهام كيما هي.

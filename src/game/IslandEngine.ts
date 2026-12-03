@@ -152,7 +152,8 @@ interface ProjectileEntity {
     | 'staff_bolt'
     | 'fireball'
     | 'arcane_bolt'
-    | 'bone_spear';
+    | 'bone_spear'
+    | 'throwing_dagger';
   x: number;
   z: number;
   vx: number;
@@ -502,7 +503,6 @@ export class IslandEngine {
   private getRuntimeManifestAnchors() {
     return [
       { id: 'beach_spawn', type: 'spawn', x: BEACH.x, z: BEACH.z },
-      { id: 'campfire', type: 'landmark', x: BEACH.x + 3, z: BEACH.z - 1 },
       { id: 'elder', type: 'npc', x: NPCS.elder.x, z: NPCS.elder.z },
       { id: 'farm', type: 'landmark', x: FARM.x, z: FARM.z },
       { id: 'house', type: 'building', x: FARM.x - 4, z: FARM.z - 7 },
@@ -628,8 +628,8 @@ export class IslandEngine {
     this.hintText = this.crouching
       ? tr(
           lang,
-          'وضع التسلل: مدى اكتشاف الذئاب أقل (+25% ضربة مباغتة)',
-          'Sneak Mode: Reduced detection (+25% Ambush strike)'
+          'التسلل: سرعة 45%، مدى اكتشاف الأعداء 20%، وضربة مباغتة +25%',
+          'Sneak: 45% movement speed, 20% enemy detection range, +25% ambush strike'
         )
       : tr(lang, 'الوقوف العادي', 'Standing');
     this.emitHud();
@@ -899,6 +899,23 @@ export class IslandEngine {
       );
       spear.rotation.x = Math.PI / 2;
       g.add(spear);
+    } else if (opts.kind === 'throwing_dagger') {
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.07, 0.07, 0.5),
+        new THREE.MeshBasicMaterial({ color: 0xc9a3ff })
+      );
+      const tip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.08, 0.2, 4),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      tip.rotation.x = Math.PI / 2;
+      tip.position.z = 0.34;
+      const guard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.05, 0.06),
+        new THREE.MeshBasicMaterial({ color: 0x9b6bff })
+      );
+      guard.position.z = -0.12;
+      g.add(blade, tip, guard);
     } else {
       const isFire = opts.kind === 'fireball';
       const orb = new THREE.Mesh(
@@ -922,6 +939,8 @@ export class IslandEngine {
         ? 0x63cf77
         : opts.kind === 'bone_spear'
         ? 0x9cf0d1
+        : opts.kind === 'throwing_dagger'
+        ? 0xb788ff
         : opts.kind === 'arcane_bolt' || opts.kind === 'staff_bolt'
         ? 0x43b9f5
         : 0xffe4b8;
@@ -1130,6 +1149,7 @@ export class IslandEngine {
           weaponNode: playable.weaponNode,
           backpack: false,
           scale: playable.scale,
+          clips: playable.clips,
         },
       };
     }
@@ -1551,7 +1571,7 @@ export class IslandEngine {
 
       // ── Knight ──
       case 'shield_bash':
-        this.hero.userData.attack('slash');
+        this.hero.userData.attack('skill1');
         this.busy = 700;
         this.hits.push({ id: makeId('hit'),
           at: this.clock + 260,
@@ -1568,7 +1588,7 @@ export class IslandEngine {
         });
         break;
       case 'fortress':
-        this.hero.userData.attack('warcry');
+        this.hero.userData.attack('skill2');
         this.busy = 620;
         this.shieldUntil = this.clock + rankScale * 1000;
         this.shieldReduction = 0.6;
@@ -1598,7 +1618,7 @@ export class IslandEngine {
         );
         break;
       case 'holy_charge':
-        this.hero.userData.attack('dash');
+        this.hero.userData.attack('skill3');
         this.busy = 520;
         this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0xffd45e, {
           y: 0.16,
@@ -1703,7 +1723,7 @@ export class IslandEngine {
 
       // ── Assassin ──
       case 'double_stab':
-        this.hero.userData.attack('slash');
+        this.hero.userData.attack('skill1');
         this.busy = 700;
         this.hits.push({ id: makeId('hit'),
           at: this.clock + 170,
@@ -1728,7 +1748,7 @@ export class IslandEngine {
         });
         break;
       case 'shadow_step': {
-        this.hero.userData.attack('dash');
+        this.hero.userData.attack('skill2');
         this.busy = 480;
         this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, 0x9b6bff, {
           y: 0.2,
@@ -1766,6 +1786,20 @@ export class IslandEngine {
         this.spawnBurstColor(this.hero.position.x, this.hero.position.z, 0x9b6bff, 10);
         break;
       }
+      case 'throwing_dagger':
+        this.hero.userData.attack('skill3');
+        this.busy = 520;
+        this.spawnProjectile({
+          kind: 'throwing_dagger',
+          x: this.hero.position.x + Math.sin(this.facing) * 0.5,
+          z: this.hero.position.z + Math.cos(this.facing) * 0.5,
+          angle: this.facing,
+          speed: 0.032,
+          dmg: rankScale,
+          pierce: true,
+          slowMs: 2500,
+        });
+        break;
       case 'stealth':
         this.hero.userData.attack('selfheal');
         this.busy = 460;
@@ -1829,7 +1863,7 @@ export class IslandEngine {
 
       // ── Mage ──
       case 'arcane_bolt':
-        this.hero.userData.attack('cast');
+        this.hero.userData.attack('skill1');
         this.busy = 520;
         this.spawnProjectile({
           kind: 'arcane_bolt',
@@ -1842,7 +1876,7 @@ export class IslandEngine {
         });
         break;
       case 'pyroblast':
-        this.hero.userData.attack('cast');
+        this.hero.userData.attack('skill2');
         this.busy = 700;
         this.hits.push({ id: makeId('hit'),
           at: this.clock + 240,
@@ -1867,7 +1901,7 @@ export class IslandEngine {
         this.spawnBurstColor(this.hero.position.x, this.hero.position.z, 0xff6a1f, 16);
         break;
       case 'aether_barrier':
-        this.hero.userData.attack('selfheal');
+        this.hero.userData.attack('skill3');
         this.busy = 600;
         this.shieldUntil = this.clock + rankScale * 1000;
         this.shieldReduction = 0.5;
@@ -1987,8 +2021,8 @@ export class IslandEngine {
     });
 
     if (cls?.ultimateId === 'meteor') {
-      this.hero.userData.attack('cast');
-      this.busy = 800;
+      this.hero.userData.attack('ultimate');
+      this.busy = 1200;
       const tx = near ? near.m.position.x : this.hero.position.x + Math.sin(this.facing) * 4;
       const tz = near ? near.m.position.z : this.hero.position.z + Math.cos(this.facing) * 4;
       this.spawnSkyStrike({ tx, tz, delay: 900, radius: 4.8, dmg: baseUlt + 25, isMeteor: true });
@@ -2010,13 +2044,15 @@ export class IslandEngine {
       }
     } else {
       this.hero.userData.attack('ultimate');
-      this.busy = 2800;
-      if (cls?.id === 'knight') {
+      const knightUlt = cls?.id === 'knight';
+      const assassinUlt = cls?.id === 'assassin';
+      this.busy = knightUlt ? 1300 : assassinUlt ? 2200 : 2800;
+      if (knightUlt) {
         this.shieldUntil = this.clock + 6000;
         this.shieldReduction = 0.6;
       } else if (cls?.id === 'berserker') {
         this.bloodRageUntil = this.clock + 10000;
-      } else if (cls?.id === 'assassin') {
+      } else if (assassinUlt) {
         this.stealthUntil = this.clock + 5000;
       } else if (cls?.id === 'necromancer') {
         this.spawnSummon('skeleton', 18, 28000);
@@ -2024,7 +2060,7 @@ export class IslandEngine {
       }
 
       this.hits.push({ id: makeId('hit'),
-        at: this.clock + 1540,
+        at: this.clock + (knightUlt ? 620 : assassinUlt ? 1500 : 1540),
         r: cls ? 4.6 : 3.8,
         arc: 4,
         n: baseUlt,
@@ -2101,9 +2137,15 @@ export class IslandEngine {
     if (toIn && this.indoors) return false;
     // When leaving building, check we're not trying to enter from invalid position
     if (!toIn && !this.indoors) return false;
-    // Check we're near the building entrance
-    const buildingDist = this.insideBuilding(x, z, 3);
-    return buildingDist;
+    if (!toIn) {
+      // Interior coordinates use ROOM (200, 200), while insideBuilding checks
+      // the farmhouse's exterior footprint near FARM. Validate against the
+      // interior doorway so the exit interaction can succeed from inside.
+      const doorIn = { x: ROOM.x + 1, z: ROOM.z + 3.2 };
+      return Math.hypot(x - doorIn.x, z - doorIn.z) <= 3;
+    }
+    // For entering, keep the existing farmhouse exterior boundary check.
+    return this.insideBuilding(x, z, 3);
   }
 
   private travel(toIn: boolean): void {
@@ -3358,21 +3400,17 @@ export class IslandEngine {
       this.nodes.push(n);
     }
 
-    // Starting Beach Campfire
-    const camp = add(
-      merge([
-        [cyl(0.13, 0.13, 1.3), 0x5a3b27, 0, 0.15, 0, 0, 1.57],
-        [cyl(0.13, 0.13, 1.3), 0x6d4a30, 0, 0.2, 0, 1.57, 0],
-        [cone(0.35, 0.9), 0xff8a24, 0, 0.7],
-        [cone(0.2, 0.6), 0xffd23a, 0.1, 0.55, 0.15],
-      ]),
-      BEACH.x + 3,
-      BEACH.z - 1
-    );
-    block(camp.position.x, camp.position.z, 0.7);
-    const fire = new THREE.PointLight(0xff9a3a, 1.2, 7);
-    fire.position.set(camp.position.x, 1.4, camp.position.z);
-    scene.add(fire);
+    // The removed campfire used one deterministic solid ID. Reserve it so
+    // later scene-entity IDs keep matching the v1 placement manifest.
+    makeId('solid');
+    // It also occupied two scene-child slots (mesh and point light). Keep
+    // empty groups in those positions so later scene-mesh paths stay stable.
+    const removedCampfireSceneSlot = new THREE.Group();
+    removedCampfireSceneSlot.name = 'removed-campfire-scene-slot';
+    scene.add(removedCampfireSceneSlot);
+    const removedCampfireLightSlot = new THREE.Group();
+    removedCampfireLightSlot.name = 'removed-campfire-light-slot';
+    scene.add(removedCampfireLightSlot);
 
     // Player Hero
     const hero = createWarrior();
@@ -4669,7 +4707,7 @@ export class IslandEngine {
           this.autoMode = false;
           this.marker.visible = false;
           if (this.busy <= 0) {
-            const crouchMult = this.crouching ? 0.62 : 1;
+            const crouchMult = this.crouching ? 0.45 : 1;
             const step =
               dt *
               0.0055 *
@@ -5125,6 +5163,8 @@ export class IslandEngine {
               ? 0x63cf77
               : p.kind === 'bone_spear'
               ? 0x9cf0d1
+              : p.kind === 'throwing_dagger'
+              ? 0xb788ff
               : p.kind === 'arcane_bolt' || p.kind === 'staff_bolt'
               ? 0x56ccf2
               : 0xffe8c2;
@@ -5183,6 +5223,8 @@ export class IslandEngine {
                   ? 0x63cf77
                   : p.kind === 'bone_spear'
                   ? 0x9cf0d1
+                  : p.kind === 'throwing_dagger'
+                  ? 0xb788ff
                   : p.kind === 'staff_bolt'
                   ? 0x43b9f5
                   : 0xffe4b8;
@@ -5393,7 +5435,7 @@ export class IslandEngine {
         const d = Math.hypot(dx, dz);
         const leash = Math.hypot(w.x - o.home.x, w.z - o.home.z);
         const detectRadius = this.crouching
-          ? stat.aggroRadius * 0.45
+          ? stat.aggroRadius * 0.2
           : stat.aggroRadius;
         if (!stat.passive && !this.dead && !safe && !isStealthed && d < detectRadius) {
           o.angry = true;
@@ -5646,7 +5688,11 @@ export class IslandEngine {
         this.job = null;
         this.hits.length = 0;
         this.marker.visible = false;
-        this.hintText = 'سقطت. ستعود إلى الشاطئ';
+        this.hintText = tr(
+          this.store.state.settings?.language,
+          'سقطت. ستعود إلى البيت',
+          'You fell. You will return to the house.'
+        );
         this.emitHud();
       }
       if (this.dead) {
@@ -5659,24 +5705,19 @@ export class IslandEngine {
             this.store.getResourceKind() === 'mana'
               ? this.store.getMaxResource()
               : 0;
-          this.indoors = false;
-          (scene.background as THREE.Color).setHex(0x1d6f93);
+          this.indoors = true;
+          (scene.background as THREE.Color).setHex(0x17120f);
           hero.rotation.x = 0;
-          hero.position.set(BEACH.x, 0, BEACH.z);
+          // Respawn beside the bed, with clear space from the bed's blockers.
+          hero.position.set(ROOM.x - 2.1, 0, ROOM.z + 1.4);
+          this.facing = Math.PI / 2;
+          this.snapCam = true;
           this.emitHud();
         }
       } else {
         const maxHp = this.store.getMaxHp();
         if (this.hp < maxHp && this.clock - this.lastCombatAt >= 6000) {
           this.hp = Math.min(maxHp, this.hp + maxHp * 0.02 * (dt / 1000));
-        }
-        if (
-          Math.hypot(
-            hero.position.x - camp.position.x,
-            hero.position.z - camp.position.z
-          ) < 3.5
-        ) {
-          this.hp = Math.min(maxHp, this.hp + dt * 0.014);
         }
       }
 
@@ -5792,47 +5833,160 @@ export class IslandEngine {
         this.store.recordEvent('visit', zone, 1);
       }
 
-      // Minimap Canvas draw
-      if (this.minimapCanvas && !this.indoors) {
+      // Minimap Canvas draw. This is display-only and never touches world RNG/state.
+      if (this.minimapCanvas) {
         const ctx = this.minimapCanvas.getContext('2d');
         if (ctx) {
           ctx.clearRect(0, 0, 208, 208);
-          ctx.drawImage(baseMap, 0, 0);
-          // NPC quest markers on minimap
-          for (const id of Object.keys(NPCS) as NpcId[]) {
-            const npc = NPCS[id];
-            const ind = this.store.getNpcIndicator(id);
-            ctx.fillStyle =
-              ind === 'turnin'
-                ? '#45e696'
-                : ind === 'available'
-                ? '#ffd45e'
-                : '#72b6e6';
+          if (!this.indoors) {
+            ctx.drawImage(baseMap, 0, 0);
+            // NPC quest markers on minimap
+            for (const id of Object.keys(NPCS) as NpcId[]) {
+              const npc = NPCS[id];
+              const ind = this.store.getNpcIndicator(id);
+              ctx.fillStyle =
+                ind === 'turnin'
+                  ? '#45e696'
+                  : ind === 'available'
+                  ? '#ffd45e'
+                  : '#72b6e6';
+              ctx.beginPath();
+              ctx.arc(toMap(npc.x), toMap(npc.z), 4.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#0e1820';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            }
+
+            const zoneColors: Record<RegionId, string> = {
+              beach: '#f3d78d',
+              forest: '#6dd17a',
+              plains: '#e5d76a',
+              farm: '#a9e58b',
+              volcano: '#ff8455',
+              house: '#e8b04a',
+            };
+            const zoneColor = zoneColors[zone];
+            // Small north marker clarifies the fixed map orientation.
+            ctx.fillStyle = 'rgba(8, 19, 27, 0.78)';
             ctx.beginPath();
-            ctx.arc(toMap(npc.x), toMap(npc.z), 4.5, 0, Math.PI * 2);
+            ctx.arc(104, 13, 9, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = '#0e1820';
-            ctx.lineWidth = 1.5;
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('N', 104, 13);
+
+            const px = toMap(hero.position.x);
+            const py = toMap(hero.position.z);
+            // Region-colored halo and an arrow that shows facing direction.
+            ctx.fillStyle = zoneColor;
+            ctx.globalAlpha = 0.38;
+            ctx.beginPath();
+            ctx.arc(px, py, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(Math.PI - hero.rotation.y);
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#10202a';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(0, -9);
+            ctx.lineTo(6.5, 6);
+            ctx.lineTo(0, 3.5);
+            ctx.lineTo(-6.5, 6);
+            ctx.closePath();
+            ctx.fill();
             ctx.stroke();
+            ctx.restore();
+
+            ctx.strokeStyle = zoneColor;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(2, 2, 204, 204);
+          } else {
+            // Compact room plan, mapped to the existing 10.4 x 8.4 room.
+            const cx = 104;
+            const cy = 101;
+            const scale = 16.4;
+            const roomPoint = (x: number, z: number) => ({
+              x: cx + x * scale,
+              y: cy + z * scale,
+            });
+            ctx.fillStyle = '#17222a';
+            ctx.fillRect(0, 0, 208, 208);
+            const left = cx - 5.2 * scale;
+            const right = cx + 5.2 * scale;
+            const top = cy - 4.2 * scale;
+            const bottom = cy + 4.2 * scale;
+            ctx.fillStyle = '#795331';
+            ctx.fillRect(left + 3, top + 3, right - left - 6, bottom - top - 6);
+            ctx.strokeStyle = 'rgba(231, 185, 126, 0.28)';
+            ctx.lineWidth = 1;
+            for (let y = top + 13; y < bottom; y += 12) {
+              ctx.beginPath();
+              ctx.moveTo(left + 4, y);
+              ctx.lineTo(right - 4, y);
+              ctx.stroke();
+            }
+            // Room walls with a clear entrance gap at the south wall.
+            ctx.strokeStyle = '#d0a16a';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(left, top); ctx.lineTo(right, top);
+            ctx.moveTo(left, top); ctx.lineTo(left, bottom);
+            ctx.moveTo(right, top); ctx.lineTo(right, bottom);
+            ctx.moveTo(left, bottom); ctx.lineTo(cx + 0.15 * scale, bottom);
+            ctx.moveTo(cx + 1.85 * scale, bottom); ctx.lineTo(right, bottom);
+            ctx.stroke();
+
+            // Familiar landmarks inside the house: bed, workbench, stove, and door.
+            const bed = roomPoint(-3.35, -1.15);
+            ctx.fillStyle = '#3f6fa8';
+            ctx.fillRect(bed.x - 12, bed.y - 20, 24, 40);
+            ctx.strokeStyle = '#d9c6a7';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(bed.x - 12, bed.y - 20, 24, 40);
+            const bench = roomPoint(1.9, -3.3);
+            ctx.fillStyle = '#bd8a4d';
+            ctx.fillRect(bench.x - 12, bench.y - 5, 24, 10);
+            const stove = roomPoint(3.9, -2.2);
+            ctx.fillStyle = '#9b9b9b';
+            ctx.fillRect(stove.x - 8, stove.y - 10, 16, 20);
+            ctx.fillStyle = '#ff9b43';
+            ctx.fillRect(stove.x - 3, stove.y + 3, 6, 5);
+            const door = roomPoint(1, 3.2);
+            ctx.fillStyle = '#f0c95c';
+            ctx.beginPath();
+            ctx.arc(door.x, door.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            const player = roomPoint(hero.position.x - ROOM.x, hero.position.z - ROOM.z);
+            ctx.fillStyle = 'rgba(93, 208, 255, 0.35)';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(Math.PI - hero.rotation.y);
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#10202a';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(0, -8); ctx.lineTo(6, 5); ctx.lineTo(0, 3); ctx.lineTo(-6, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+            ctx.strokeStyle = '#75d4ff';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(2, 2, 204, 204);
           }
-          // Hero dot
-          ctx.fillStyle = '#ffffff';
-          ctx.strokeStyle = '#000000';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(
-            toMap(hero.position.x),
-            toMap(hero.position.z),
-            5,
-            0,
-            Math.PI * 2
-          );
-          ctx.fill();
-          ctx.stroke();
         }
       }
 
-      fire.intensity = 1.1 + Math.sin(t * 0.02) * 0.22;
       marker.scale.setScalar(1 + Math.sin(t * 0.008) * 0.12);
 
       // Camera smooth follow & volcano pull-back

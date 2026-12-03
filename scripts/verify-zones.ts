@@ -79,11 +79,19 @@ for (const id of ZONE_ORDER) {
   }
 }
 
-// 4. All 13 anchors must be present in LANDMARKS with the same coordinates.
+// The v1 baseline still contains the user-approved removed beach campfire.
+const APPROVED_REMOVED_ANCHORS = new Set(['campfire']);
+const approvedAnchorDifferences: string[] = [];
+
+// 4. All current anchors must match; accept only explicitly approved removals.
 const anchorMismatches: string[] = [];
 for (const anchor of manifest.anchors) {
   const landmark = LANDMARKS.find((item) => item.id === anchor.id);
   if (!landmark) {
+    if (APPROVED_REMOVED_ANCHORS.has(anchor.id)) {
+      approvedAnchorDifferences.push(`${anchor.id}: approved removal from the beach`);
+      continue;
+    }
     anchorMismatches.push(`${anchor.id}: missing`);
     continue;
   }
@@ -114,6 +122,7 @@ const summary = {
   countsByZone,
   zoneBounds: boundsReport,
   anchors: manifest.anchors.length,
+  approvedAnchorDifferences,
   anchorMismatches,
   landmarks: LANDMARKS.map((l) => ({ id: l.id, zone: l.zone })),
   warnings,

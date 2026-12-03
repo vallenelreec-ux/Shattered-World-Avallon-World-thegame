@@ -3,18 +3,37 @@ import {
   GLTFLoader,
   type GLTF,
 } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FikitAnimator, loadFikitClips } from '../anim/fikitAnim';
 import type { WarriorActionType, WarriorRig } from './models';
 import type { WeaponId } from './types';
 
 /**
- * Replaces the playable hero's procedural body with the Polyfork
- * "adventurer" (human warrior + backpack) while keeping every gameplay
- * system (movement, combat, camera, nameplate) untouched.
+ * Replaces the playable hero's procedural body with a Polyfork character and
+ * drives combat clips from `combat.json` and sneak locomotion from `sneak.json`.
  *
- * The GLB has Idle / Walk / Run clips baked in, so no external CDN is used.
+ * The gameplay rig (`createWarrior`) stays alive but hidden: it still owns
+ * movement, hit windows, camera shake and the weapon/nameplate contracts. Only
+ * the visual layer changes. One-shot clips cross-fade back to locomotion, so
+ * the game never has to wait for an animation to finish.
  */
+
 const HERO_URL = '/assets/characters/human-warrior.glb';
 const BACKPACK_URL = '/assets/characters/adventurer-backpack.glb';
+
+/** Combat clip names taken from `combat.json`, one set per playable class. */
+export interface FikitHeroClips {
+  idle: string;
+  walk: string;
+  run: string;
+  light: string;
+  heavy: string;
+  skill1: string;
+  skill2: string;
+  skill3: string;
+  ultimate: string;
+  hit: string;
+  death: string;
+}
 
 /** Visual configuration for one of the playable classes. */
 export interface FikitHeroSkin {
@@ -25,27 +44,43 @@ export interface FikitHeroSkin {
   backpack?: boolean;
   /** Uniform scale on top of the model's native size. */
   scale?: number;
+  /** Per-class animation table. Defaults to the sword kit. */
+  clips?: FikitHeroClips;
 }
+
+const DEFAULT_CLIPS: FikitHeroClips = {
+  idle: 'Idle',
+  walk: 'Walk',
+  run: 'Run',
+  light: 'Sword slash A',
+  heavy: 'Sword combo',
+  skill1: 'Shield bash',
+  skill2: 'Sword block',
+  skill3: 'Sword slash B',
+  ultimate: 'Shield break',
+  hit: 'Hit chest',
+  death: 'Death',
+};
 
 const DEFAULT_SKIN: FikitHeroSkin = {
   modelUrl: HERO_URL,
   backpack: true,
   scale: 1,
+  clips: DEFAULT_CLIPS,
 };
 
-const ACTION_DURATION: Record<WarriorActionType, number> = {
-  slash: 850,
-  whirl: 1700,
-  ultimate: 2800,
-  warcry: 900,
-  dash: 450,
-  selfheal: 900,
-  shoot: 550,
-  cast: 650,
-  backstep: 520,
-  chop: 700,
-  mine: 800,
-  pick: 900,
+/**
+ * Actions that are not class skills still need a clip. These picks reuse the
+ * closest authored motion instead of inventing a procedural tilt.
+ */
+const GENERIC_CLIPS: Partial<Record<WarriorActionType, string>> = {
+  dash: 'Roll',
+  backstep: 'Roll',
+  warcry: 'Shield break',
+  selfheal: 'Spell idle',
+  chop: 'Sword attack',
+  mine: 'Sword attack',
+  pick: 'Sword attack',
 };
 
 const loader = new GLTFLoader();
@@ -67,11 +102,11 @@ function prepare(model: THREE.Object3D): void {
   });
 }
 
-type Locomotion = 'idle' | 'walk' | 'run';
+type Locomotion = 'idle' | 'walk' | 'run' | 'crouch' | 'crouchWalk';
 
 /**
- * Adds the animated adventurer as a sibling of the invisible procedural hero.
- * Returns a cleanup function, or null if the model could not be loaded.
+ * Adds the animated class model as a sibling of the invisible procedural hero.
+ * Returns a cleanup function, or null if the model or clip set could not load.
  */
 export async function attachFikitHero(
   hero: WarriorRig,
@@ -80,7 +115,12 @@ export async function attachFikitHero(
   skin: FikitHeroSkin = DEFAULT_SKIN
 ): Promise<(() => void) | null> {
   try {
-    const gltf = await load(skin.modelUrl);
+    const clips = skin.clips ?? DEFAULT_CLIPS;
+    const [gltf, clipSet] = await Promise.all([
+      load(skin.modelUrl),
+      loadFikitClips(),
+    ]);
+
     const model = gltf.scene;
     prepare(model);
     model.scale.setScalar(skin.scale ?? 1);
@@ -115,40 +155,66 @@ export async function attachFikitHero(
     };
     applyWeapon(getWeapon());
 
-    const tilt = new THREE.Group();
-    tilt.add(model);
-
     const visual = new THREE.Group();
     visual.name = 'fikit-hero';
-    visual.add(tilt);
+    visual.add(model);
     scene.add(visual);
 
     // Hide the procedural body only after the replacement is ready.
     hero.visible = false;
 
-    const mixer = new THREE.AnimationMixer(model);
-    const byName = (name: string) =>
-      gltf.animations.find((c) => c.name.toLowerCase() === name);
-    const clips: Record<Locomotion, THREE.AnimationAction | null> = {
-      idle: byName('idle') ? mixer.clipAction(byName('idle')!) : null,
-      walk: byName('walk') ? mixer.clipAction(byName('walk')!) : null,
-      run: byName('run') ? mixer.clipAction(byName('run')!) : null,
-    };
+    const animator = new FikitAnimator(model, clipSet);
     let locomotion: Locomotion = 'idle';
-    clips.idle?.play();
+    let oneShot: string | null = null;
 
-    const fadeTo = (next: Locomotion) => {
-      if (next === locomotion) return;
-      const from = clips[locomotion];
-      const to = clips[next];
-      if (!to) return;
-      to.reset();
-      to.setEffectiveTimeScale(1);
-      to.setEffectiveWeight(1);
-      to.play();
-      if (from) to.crossFadeFrom(from, 0.18, true);
-      locomotion = next;
+    const clipFor = (type: WarriorActionType): string | null => {
+      switch (type) {
+        case 'slash':
+        case 'shoot':
+        case 'cast':
+          return clips.light;
+        case 'whirl':
+          return clips.heavy;
+        case 'skill1':
+          return clips.skill1;
+        case 'skill2':
+          return clips.skill2;
+        case 'skill3':
+          return clips.skill3;
+        case 'ultimate':
+          return clips.ultimate;
+        default:
+          return GENERIC_CLIPS[type] ?? null;
+      }
     };
+
+    const playLocomotion = (next: Locomotion, fadeMs = 160) => {
+      if (oneShot) return;
+      locomotion = next;
+      const name =
+        next === 'crouch'
+          ? 'Crouch'
+          : next === 'crouchWalk'
+          ? 'Crouch walk'
+          : clips[next];
+      if (animator.playing === name && animator.has(name)) return;
+      if (!animator.has(name)) return;
+      animator.play(name, { loop: true, fadeMs });
+    };
+
+    animator.onFinished = (name) => {
+      if (name !== oneShot) return;
+      oneShot = null;
+      playLocomotion(locomotion, 180);
+    };
+
+    if (animator.has(clips.idle)) {
+      animator.play(clips.idle, { loop: true, fadeMs: 0 });
+    } else {
+      // Fall back to whatever locomotion clip the file actually has.
+      const first = animator.names.find((n) => n.toLowerCase() === 'idle');
+      if (first) animator.play(first, { loop: true, fadeMs: 0 });
+    }
 
     const baseUpdate = hero.userData.update;
     const baseAttack = hero.userData.attack;
@@ -156,21 +222,25 @@ export async function attachFikitHero(
     const baseSetWeapon = hero.userData.setWeaponType;
 
     let lastT = -1;
-    let actionType: WarriorActionType | null = null;
-    let actionStart = -1;
 
     hero.userData.setWeaponType = (weapon: WeaponId) => {
       baseSetWeapon(weapon);
       applyWeapon(weapon);
     };
+
     hero.userData.attack = (type: WarriorActionType) => {
       baseAttack(type);
-      actionType = type;
-      actionStart = lastT;
+      const name = clipFor(type);
+      if (!name || !animator.has(name)) return;
+      oneShot = name;
+      animator.play(name, { loop: false, fadeMs: 90, restart: true });
     };
+
     hero.userData.cancel = () => {
       baseCancel();
-      actionType = null;
+      oneShot = null;
+      // The next `update` returns to locomotion; this avoids restarting the
+      // walk cycle between a cancel and the attack that immediately follows.
     };
 
     hero.userData.update = (t: number, walking: boolean, crouching = false) => {
@@ -178,68 +248,21 @@ export async function attachFikitHero(
 
       const dt = lastT < 0 ? 0 : Math.min(0.05, Math.max(0, (t - lastT) / 1000));
       lastT = t;
-      mixer.update(dt);
+      animator.update(dt);
 
-      fadeTo(walking ? (crouching ? 'walk' : 'run') : 'idle');
+      if (!oneShot) {
+        const nextLocomotion: Locomotion = crouching
+          ? walking
+            ? 'crouchWalk'
+            : 'crouch'
+          : walking
+          ? 'run'
+          : 'idle';
+        playLocomotion(nextLocomotion);
+      }
 
       visual.position.copy(hero.position);
       visual.quaternion.copy(hero.quaternion);
-
-      tilt.position.set(0, 0, 0);
-      tilt.rotation.set(0, 0, 0);
-      tilt.scale.setScalar(1);
-
-      if (actionType) {
-        const k = actionStart < 0 ? 1 : (t - actionStart) / ACTION_DURATION[actionType];
-        if (k >= 1) {
-          actionType = null;
-        } else {
-          const u = Math.max(0, Math.min(1, k));
-          const s = Math.sin(u * Math.PI);
-          switch (actionType) {
-            case 'whirl':
-              tilt.rotation.y = u * Math.PI * 2;
-              break;
-            case 'ultimate':
-              tilt.position.y = s * 0.25;
-              tilt.rotation.y = u * Math.PI * 2;
-              break;
-            case 'warcry':
-              tilt.scale.setScalar(1 + s * 0.06);
-              break;
-            case 'cast':
-              tilt.position.y = s * 0.16;
-              break;
-            case 'selfheal':
-              tilt.position.y = s * 0.1;
-              break;
-            case 'chop':
-            case 'mine':
-            case 'pick':
-              tilt.rotation.x = s * 0.42;
-              break;
-            case 'slash':
-              tilt.rotation.x = s * 0.2;
-              tilt.rotation.z = Math.sin(u * Math.PI * 2) * 0.12;
-              break;
-            case 'shoot':
-              tilt.rotation.x = -s * 0.08;
-              break;
-            case 'dash':
-              tilt.position.z = s * 0.24;
-              break;
-            case 'backstep':
-              tilt.position.z = -s * 0.24;
-              break;
-          }
-        }
-      }
-
-      if (!actionType) {
-        tilt.position.set(0, 0, 0);
-        tilt.rotation.set(0, 0, 0);
-        tilt.scale.setScalar(1);
-      }
     };
 
     return () => {
@@ -249,10 +272,10 @@ export async function attachFikitHero(
       hero.userData.setWeaponType = baseSetWeapon;
       hero.visible = true;
       scene.remove(visual);
-      mixer.stopAllAction();
+      animator.dispose();
     };
   } catch (err) {
-    console.warn('[fikitHero] could not load the adventurer model', err);
+    console.warn('[fikitHero] could not load the hero model or clips', err);
     return null;
   }
 }

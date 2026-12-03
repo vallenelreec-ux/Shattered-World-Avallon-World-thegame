@@ -118,6 +118,10 @@ All coordinates below are world `(x,z)` units. Values derived from constants are
 | Arthur the commander | `(4.5, 8.5)` | `NPCS.arthur` in `data.ts:1211-1213`. |
 | Volcano center | `(30, -31)` | `VOLCANO` in `data.ts:27`; central collision radius 13.4; mesh profile reaches about 11.3 units high. |
 
+### Approved deviation from the v1 baseline
+
+The starting beach campfire at `(-24, 46)` was removed by user request. Its blocker and local passive-healing effect were removed with it. Its deterministic solid ID and two empty scene-child slots remain reserved so later stable entity and scene-mesh IDs match the v1 manifest. The v1 JSON and SVG baseline remain unchanged as records of the original island; current anchor comparisons should report this one intentional landmark difference. Island outline, dimensions, seed, and random-call order were not changed.
+
 Farm plot centers are derived from 24 ordered `[column,row]` pairs. Their world coordinate formula is `x = FARM.x - 12.4 + 2.1·column`, `z = FARM.z + 1 + 2.1·row`, where columns/rows are laid out at `IslandEngine.ts:3960-3975`. Preserve the order, formula, and plot state-to-position mapping.
 
 The path centerline segments are the four endpoints below, tested as capsules with default half-width `1.5` units (`onPath`, `IslandEngine.ts:2168-2183`):

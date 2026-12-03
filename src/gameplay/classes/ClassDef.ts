@@ -23,10 +23,16 @@ export interface ClassClips {
   idle: string;
   walk: string;
   run: string;
+  /** Basic attack. */
   light: string;
+  /** Charged / finisher attack. */
   heavy: string;
+  /** First, second and third class skill. */
   skill1: string;
   skill2: string;
+  skill3: string;
+  /** Dedicated Ultimate (gauge) clip. */
+  ultimate: string;
   hit: string;
   death: string;
 }

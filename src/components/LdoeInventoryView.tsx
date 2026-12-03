@@ -32,6 +32,8 @@ import type {
   ItemId,
   ModalView,
 } from '../game/types';
+import { CLASS_BY_ID } from '../gameplay/classes';
+import { ClassModelPreview } from './ClassModelPreview';
 
 interface LdoeInventoryViewProps {
   hud: HudSnapshot;
@@ -62,6 +64,7 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
   const { save } = hud;
   const lang = save.settings?.language || 'ar';
   const [filter, setFilter] = useState<'all' | ItemCategory>('all');
+  const [pocketPickerOpen, setPocketPickerOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<ItemId | null>(() => {
     const first = (Object.keys(ITEMS) as ItemId[]).find(
       (k) => (save.items[k] || 0) > 0
@@ -71,6 +74,12 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
 
   const classDef =
     save.playerClass !== 'adventurer' ? tClass(lang, save.playerClass) : null;
+  const modelClass =
+    save.playerClass === 'knight' ||
+    save.playerClass === 'assassin' ||
+    save.playerClass === 'mage'
+      ? CLASS_BY_ID[save.playerClass]
+      : null;
   const weaponDef = tWeapon(lang, save.weaponType || 'sword');
   const resourceLabel =
     hud.resourceKind === 'mana' ? tr(lang, 'مانا', 'Mana') : tr(lang, 'هالة', 'Aura');
@@ -116,6 +125,9 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
     Boolean(activeSelection) && save.quickPocketItem === activeSelection;
   const pocketId = save.quickPocketItem;
   const pocketCount = pocketId ? save.items[pocketId] || 0 : 0;
+  const ownedConsumables = (Object.keys(ITEMS) as ItemId[]).filter(
+    (id) => ITEM_META[id].category === 'consumable' && (save.items[id] || 0) > 0
+  );
 
   return (
     <div className="grid gap-4 md:grid-cols-[260px_1fr] items-stretch">
@@ -131,10 +143,10 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
             </span>
           </div>
 
-          {/* Paper-doll 3-column tactical equipment frame */}
-          <div className="grid grid-cols-[1fr_84px_1fr] items-center gap-2">
+          {/* Six equipment positions surrounding the selected class model. */}
+          <div className="grid grid-cols-[1fr_84px_1fr] items-center gap-1.5">
             {/* Right-side slots in RTL (Column 1) */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <button
                 type="button"
                 disabled={save.playerClass !== 'adventurer'}
@@ -144,16 +156,16 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
                     ? tr(lang, 'اضغط لتبديل سلاح البداية', 'Click to switch starter weapon')
                     : tWeapon(lang, weaponDef.id).name
                 }
-                className="flex h-16 w-full flex-col items-center justify-center rounded-lg border border-[#e8b04a]/60 bg-[#142230] p-1.5 text-center transition hover:border-[#ffd45e] disabled:cursor-default disabled:hover:border-[#e8b04a]/60"
+                className="flex h-14 w-full flex-col items-center justify-center rounded-lg border border-[#e8b04a]/60 bg-[#142230] p-1 text-center transition hover:border-[#ffd45e] disabled:cursor-default disabled:hover:border-[#e8b04a]/60"
               >
-                <span className="text-lg leading-none">{weaponDef.icon}</span>
+                <span className="text-base leading-none">{weaponDef.icon}</span>
                 <span className="mt-1 max-w-full truncate text-[10px] font-bold text-white">
                   {tWeapon(lang, weaponDef.id).name}
                 </span>
                 <span className="text-[9px] text-[#ffd45e]">{tr(lang, 'السلاح', 'Weapon')}</span>
               </button>
 
-              <div className="flex h-16 w-full flex-col items-center justify-center rounded-lg border border-white/15 bg-[#101c28] p-1.5 text-center">
+              <div className="flex h-14 w-full flex-col items-center justify-center rounded-lg border border-white/15 bg-[#101c28] p-1 text-center">
                 <Shield className="h-4 w-4 text-[#43b9f5]" />
                 <span className="mt-1 max-w-full truncate text-[10px] font-semibold text-white/90">
                   {save.gear?.armorTier > 0
@@ -168,58 +180,72 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
                     : tr(lang, 'الدرع', 'Armor')}
                 </span>
               </div>
+
+              <div className="flex h-14 w-full flex-col items-center justify-center rounded-lg border border-dashed border-white/15 bg-[#0e1822] p-1 text-center">
+                <Sparkles className="h-4 w-4 text-white/30" />
+                <span className="mt-1 max-w-full truncate text-[10px] font-semibold text-white/90">
+                  {tr(lang, 'فارغ', 'Empty')}
+                </span>
+                <span className="text-[9px] text-white/50">
+                  {tr(lang, 'خانة إضافية', 'Extra slot')}
+                </span>
+              </div>
             </div>
 
-            {/* Center Survivor Silhouette SVG */}
-            <div className="flex h-34 items-center justify-center rounded-xl border border-white/10 bg-[#081018] p-2">
-              <svg
-                viewBox="0 0 64 112"
-                className="h-full w-full"
-                aria-hidden="true"
-              >
-                {/* Head */}
-                <circle
-                  cx="32"
-                  cy="16"
-                  r="9"
-                  fill="#192a3a"
-                  stroke={classDef ? classDef.accentHex : '#e8b04a'}
-                  strokeWidth="1.5"
+            {/* Center preview uses the same 3D model as the selected class. */}
+            <div className="flex h-[178px] min-w-0 items-center justify-center rounded-xl border border-white/10 bg-[#081018] p-1">
+              {modelClass ? (
+                <ClassModelPreview
+                  modelUrl={modelClass.modelUrl}
+                  weaponNode={modelClass.weaponNode}
+                  className="h-full w-full"
                 />
-                {/* Shoulders & Torso */}
-                <path
-                  d="M14 34 C14 28 22 27 32 27 C42 27 50 28 50 34 L46 62 L18 62 Z"
-                  fill="#172736"
-                  stroke="#5b748a"
-                  strokeWidth="1.5"
-                />
-                {/* Core Emblem */}
-                <polygon
-                  points="32,35 37,43 32,51 27,43"
-                  fill={classDef ? classDef.accentHex : '#e8b04a'}
-                  opacity="0.85"
-                />
-                {/* Arms */}
-                <path
-                  d="M14 34 L9 60 M50 34 L55 60"
-                  stroke="#5b748a"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                />
-                {/* Legs */}
-                <path
-                  d="M24 62 L21 102 M40 62 L43 102"
-                  stroke="#496176"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                />
-              </svg>
+              ) : (
+                <svg viewBox="0 0 64 112" className="h-full w-full" aria-hidden="true">
+                  {/* Head */}
+                  <circle
+                    cx="32"
+                    cy="16"
+                    r="9"
+                    fill="#192a3a"
+                    stroke={classDef ? classDef.accentHex : '#e8b04a'}
+                    strokeWidth="1.5"
+                  />
+                  {/* Shoulders & Torso */}
+                  <path
+                    d="M14 34 C14 28 22 27 32 27 C42 27 50 28 50 34 L46 62 L18 62 Z"
+                    fill="#172736"
+                    stroke="#5b748a"
+                    strokeWidth="1.5"
+                  />
+                  {/* Core Emblem */}
+                  <polygon
+                    points="32,35 37,43 32,51 27,43"
+                    fill={classDef ? classDef.accentHex : '#e8b04a'}
+                    opacity="0.85"
+                  />
+                  {/* Arms */}
+                  <path
+                    d="M14 34 L9 60 M50 34 L55 60"
+                    stroke="#5b748a"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                  />
+                  {/* Legs */}
+                  <path
+                    d="M24 62 L21 102 M40 62 L43 102"
+                    stroke="#496176"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              )}
             </div>
 
             {/* Left-side slots in RTL (Column 3) */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div
-                className={`flex h-16 w-full flex-col items-center justify-center rounded-lg border p-1.5 text-center ${
+                className={`flex h-14 w-full flex-col items-center justify-center rounded-lg border p-1 text-center ${
                   save.gear?.helmetTier > 0
                     ? 'border-[#e8b04a]/60 bg-[#142230]'
                     : 'border-dashed border-white/15 bg-[#0e1822]'
@@ -243,7 +269,7 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
               </div>
 
               <div
-                className={`flex h-16 w-full flex-col items-center justify-center rounded-lg border p-1.5 text-center ${
+                className={`flex h-14 w-full flex-col items-center justify-center rounded-lg border p-1 text-center ${
                   save.gear?.bootsTier > 0 || save.eq.boots
                     ? 'border-[#7fd08a]/60 bg-[#132620]'
                     : 'border-dashed border-white/15 bg-[#0e1822]'
@@ -271,6 +297,16 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
                     : tr(lang, 'الحذاء', 'Boots')}
                 </span>
               </div>
+
+              <div className="flex h-14 w-full flex-col items-center justify-center rounded-lg border border-dashed border-white/15 bg-[#0e1822] p-1 text-center">
+                <Sparkles className="h-4 w-4 text-white/30" />
+                <span className="mt-1 max-w-full truncate text-[10px] font-semibold text-white/90">
+                  {tr(lang, 'فارغ', 'Empty')}
+                </span>
+                <span className="text-[9px] text-white/50">
+                  {tr(lang, 'خانة إضافية', 'Extra slot')}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -278,20 +314,8 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => {
-                if (pocketId && pocketCount > 0) {
-                  const ok = store.eatItem(
-                    pocketId,
-                    engine ? engine.canUsePotion() : true
-                  );
-                  if (
-                    ok &&
-                    (pocketId === 'potion' || pocketId === 'mana_potion')
-                  ) {
-                    engine?.markPotionUsed();
-                  }
-                }
-              }}
+              aria-expanded={pocketPickerOpen}
+              onClick={() => setPocketPickerOpen((open) => !open)}
               className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-start transition ${
                 pocketId && pocketCount > 0
                   ? 'border-[#45e696]/55 bg-[#112620] hover:border-[#45e696]'
@@ -306,7 +330,9 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
                   {pocketId ? tItem(lang, pocketId) : tr(lang, 'جيب فارغ', 'Empty Pocket')}
                 </div>
                 <div className="text-[9px] text-white/60 tabular-nums">
-                  {pocketId ? `${tr(lang, 'الجيب', 'Pocket')} (F) · ×${pocketCount}` : tr(lang, 'ثبّت طعاماً', 'Assign food')}
+                  {pocketId && pocketCount > 0
+                    ? `${tr(lang, 'خانة الاستهلاك', 'Consumable Slot')} (F) · ×${pocketCount}`
+                    : tr(lang, 'اختار مستهلكاً', 'Choose consumable')}
                 </div>
               </div>
             </button>
@@ -323,6 +349,52 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
               </div>
             </div>
           </div>
+          {pocketPickerOpen && (
+            <div className="mt-2 rounded-lg border border-[#45e696]/25 bg-[#0d1820] p-2">
+              <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-bold text-white/75">
+                <span>{tr(lang, 'اختار أي مستهلك عندك', 'Choose an owned consumable')}</span>
+                {pocketId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      store.setQuickPocket(null);
+                      setPocketPickerOpen(false);
+                    }}
+                    className="text-[#ff9a8a] hover:text-white"
+                  >
+                    {tr(lang, 'إزالة', 'Clear')}
+                  </button>
+                )}
+              </div>
+              {ownedConsumables.length > 0 ? (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {ownedConsumables.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        store.setQuickPocket(id);
+                        setPocketPickerOpen(false);
+                      }}
+                      className={`flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-start text-[10px] transition ${
+                        pocketId === id
+                          ? 'border-[#45e696]/70 bg-[#143326] text-white'
+                          : 'border-white/10 bg-black/20 text-white/75 hover:border-[#45e696]/50'
+                      }`}
+                    >
+                      <span className="text-sm">{ICON[id]}</span>
+                      <span className="min-w-0 flex-1 truncate">{tItem(lang, id)}</span>
+                      <span className="tabular-nums text-[#ffd45e]">×{save.items[id]}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="py-2 text-center text-[10px] text-white/50">
+                  {tr(lang, 'ما عندك حتى مستهلك فالحقيبة.', 'No consumables in your backpack.')}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Full Attribute System Summary */}
@@ -415,7 +487,7 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
           </div>
 
           {/* 5x4 Backpack Grid */}
-          <div className="grid grid-cols-5 gap-1.5 rounded-xl border border-white/12 bg-[#0b131b] p-2">
+          <div className="mx-auto grid w-full max-w-[440px] grid-cols-5 gap-1 rounded-xl border border-white/12 bg-[#0b131b] p-1.5">
             {paddedSlots.map((slot, idx) => {
               const isSelected = slot !== null && slot.id === activeSelection;
               const isPocket =
@@ -427,7 +499,7 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
                   disabled={!slot}
                   onClick={() => slot && setSelectedId(slot.id)}
                   title={slot ? tItem(lang, slot.id) : tr(lang, 'خانة فارغة', 'Empty slot')}
-                  className={`relative flex aspect-square flex-col items-center justify-center rounded-lg border p-1 text-center transition ${
+                  className={`relative flex aspect-square flex-col items-center justify-center rounded-lg border p-0.5 text-center transition ${
                     slot
                       ? isSelected
                         ? 'border-[#ffd45e] bg-[#241c10] ring-1 ring-[#ffd45e]/60'
@@ -439,10 +511,10 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
                 >
                   {slot && (
                     <>
-                      <span className="text-xl leading-none">
+                      <span className="text-lg leading-none">
                         {ICON[slot.id]}
                       </span>
-                      <span className="mt-1 max-w-full truncate text-[9px] font-medium text-white/85">
+                      <span className="mt-0.5 max-w-full truncate text-[8px] font-medium text-white/85">
                         {tItem(lang, slot.id)}
                       </span>
                       <span className="absolute top-0.5 left-1 text-[10px] font-extrabold text-[#ffd45e] tabular-nums">
@@ -542,7 +614,7 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
                   >
                     {isEquippedInPocket
                       ? tr(lang, 'إزالة من الجيب السريع', 'Remove from Pocket')
-                      : tr(lang, 'تعيين في الجيب (F)', 'Assign to Pocket (F)')}
+                      : tr(lang, 'تعيين مستهلك في الخانة (F)', 'Equip Consumable (F)')}
                   </button>
                 </div>
               )}

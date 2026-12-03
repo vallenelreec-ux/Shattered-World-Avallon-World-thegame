@@ -9,6 +9,7 @@ import {
   getResourceTierForLevel,
   getTierCraftCost,
   HEAL,
+  ITEM_META,
   ITEMS,
   MAX_CRAFT_LEVEL,
   MAX_FARM_LEVEL,
@@ -118,14 +119,15 @@ function createFreshState(): GameSaveState {
       viewMode: 'close',
       soundEnabled: true,
       language: 'ar',
+      showJoystick: true,
     },
   };
 }
 
-export function loadGameState(): GameSaveState {
+export function loadGameState(saveKey = SAVE_KEY): GameSaveState {
   const fresh = createFreshState();
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(saveKey);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<GameSaveState>;
       Object.assign(fresh, parsed);
@@ -177,6 +179,28 @@ export function loadGameState(): GameSaveState {
         ];
       } else {
         fresh.equippedSkills = [...WEAPONS[fresh.weaponType].starterSkills];
+      }
+      // Bring class saves forward to the animation-backed kit. `throwing_dagger`
+      // replaced the old `stealth` slot for the assassin without touching any
+      // other custom loadout.
+      const classKit =
+        fresh.playerClass !== 'adventurer'
+          ? CLASSES.find((c) => c.id === fresh.playerClass)?.classSkills
+          : undefined;
+      if (classKit) {
+        for (const id of classKit) {
+          if ((fresh.skillRanks[id] || 0) < 1) fresh.skillRanks[id] = 1;
+        }
+        if (
+          fresh.playerClass === 'assassin' &&
+          fresh.equippedSkills.includes('stealth')
+        ) {
+          fresh.equippedSkills = [...classKit] as [
+            ActiveSkillId,
+            ActiveSkillId,
+            ActiveSkillId,
+          ];
+        }
       }
       fresh.activeQuests = parsed.activeQuests || {};
       fresh.completedQuests = parsed.completedQuests || [];
@@ -234,12 +258,20 @@ export function loadGameState(): GameSaveState {
   if (!fresh.skillRanks[primary] || (fresh.skillRanks[primary] || 0) < 1) {
     fresh.skillRanks[primary] = 1;
   }
+  if (
+    fresh.quickPocketItem &&
+    (ITEM_META[fresh.quickPocketItem]?.category !== 'consumable' ||
+      (fresh.items[fresh.quickPocketItem] || 0) <= 0)
+  ) {
+    fresh.quickPocketItem = null;
+  }
 
   return fresh;
 }
 
 export class GameStore {
   public state: GameSaveState;
+  private readonly saveKey: string;
   private listeners = new Set<() => void>();
   public onSay?: (msg: string) => void;
   public onQuestBurst?: (msg: string) => void;
@@ -248,8 +280,9 @@ export class GameStore {
   public onOpenClassTrial?: () => void;
   public onWeaponChanged?: () => void;
 
-  constructor() {
-    this.state = loadGameState();
+  constructor(saveKey = SAVE_KEY) {
+    this.saveKey = saveKey;
+    this.state = loadGameState(saveKey);
   }
 
   public subscribe(fn: () => void): () => void {
@@ -263,7 +296,7 @@ export class GameStore {
 
   public save(): void {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
+      localStorage.setItem(this.saveKey, JSON.stringify(this.state));
     } catch {
       // ignore storage quota errors
     }
@@ -721,9 +754,19 @@ export class GameStore {
     );
   }
 
+  private clearEmptyQuickPocket(itemId: ItemId): void {
+    if (
+      this.state.quickPocketItem === itemId &&
+      (this.state.items[itemId] || 0) <= 0
+    ) {
+      this.state.quickPocketItem = null;
+    }
+  }
+
   public spend(k: ItemId, n: number): void {
     const fromBag = Math.min(this.state.items[k] || 0, n);
     this.state.items[k] -= fromBag;
+    this.clearEmptyQuickPocket(k);
     n -= fromBag;
     for (let i = 0; i < this.state.chest.length && n > 0; i++) {
       const s = this.state.chest[i];
@@ -756,6 +799,7 @@ export class GameStore {
       this.say('الصندوق ممتلئ');
     }
     this.state.items[k] = n;
+    this.clearEmptyQuickPocket(k);
     this.save();
     this.notify();
   }
@@ -906,17 +950,21 @@ export class GameStore {
     if (!price || count <= 0) return false;
     this.state.gold += count * price;
     this.state.items[itemId] = 0;
+    this.clearEmptyQuickPocket(itemId);
     this.save();
     this.notify();
     return true;
   }
 
   public isConsumable(itemId: ItemId): boolean {
-    return itemId in HEAL || itemId === 'roast' || itemId === 'mana_potion';
+    return ITEM_META[itemId]?.category === 'consumable';
   }
 
   public setQuickPocket(itemId: ItemId | null): void {
-    if (itemId && !this.isConsumable(itemId)) return;
+    if (
+      itemId &&
+      (!this.isConsumable(itemId) || (this.state.items[itemId] || 0) <= 0)
+    ) return;
     this.state.quickPocketItem = itemId;
     if (itemId) {
       const lang = this.state.settings?.language;
@@ -937,9 +985,7 @@ export class GameStore {
     if (cur <= 0) return false;
     const dropN = Math.min(cur, count);
     this.state.items[itemId] = cur - dropN;
-    if (this.state.quickPocketItem === itemId && this.state.items[itemId] <= 0) {
-      this.state.quickPocketItem = null;
-    }
+    this.clearEmptyQuickPocket(itemId);
     const lang = this.state.settings?.language;
     this.say(
       tr(
@@ -975,6 +1021,7 @@ export class GameStore {
         return false;
       }
       this.state.items[itemId]--;
+      this.clearEmptyQuickPocket(itemId);
       this.onRestoreMana?.(45);
       this.say(tr(lang, 'استعدت +45 مانا', 'Restored +45 Mana'));
       this.save();
@@ -983,6 +1030,7 @@ export class GameStore {
     }
     if (itemId === 'roast') {
       this.state.items[itemId]--;
+      this.clearEmptyQuickPocket(itemId);
       this.state.buff = Date.now() + 900_000;
       this.onPlayerHeal?.(15, true);
       this.say(`${tr(lang, 'تناولت', 'Ate')} ${tItem(lang, itemId)}`);
@@ -993,6 +1041,7 @@ export class GameStore {
     const healAmt = HEAL[itemId];
     if (!healAmt) return false;
     this.state.items[itemId]--;
+    this.clearEmptyQuickPocket(itemId);
     this.onPlayerHeal?.(healAmt, false);
     this.say(`${tr(lang, 'تناولت', 'Used')} ${tItem(lang, itemId)}`);
     this.save();
