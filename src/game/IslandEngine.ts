@@ -2161,6 +2161,122 @@ export class IslandEngine {
   }
 
 
+  private buildForest(
+    treeGeo: Record<TreeTypeId, THREE.BufferGeometry>,
+    addTree: (
+      geo: THREE.BufferGeometry,
+      p: { x: number; z: number } | null,
+      type: TreeTypeId
+    ) => void
+  ): void {
+    const FOREST_MIX: TreeTypeId[] = ['leafy', 'pine', 'oak', 'leafy', 'pine'];
+    // Perimeter & forest trees
+    for (let side = 0; side < 4; side++) {
+      for (let u = -17; u <= 17; u += 3.1) {
+        const [x, z] = [
+          [u, 18],
+          [18, -u],
+          [-u, -18],
+          [-18, u],
+        ][side];
+        const p = {
+          x: FARM.x + x + (this.rand() - 0.5),
+          z: FARM.z + z + (this.rand() - 0.5),
+        };
+        if (this.insideIsland(p.x, p.z, 5.8) && !this.onPath(p.x, p.z, 3.5)) {
+          const type: TreeTypeId = this.rand() > 0.4 ? 'pine' : 'leafy';
+          addTree(treeGeo[type], p, type);
+        }
+      }
+    }
+    for (let i = 0; i < 22; i++) {
+      addTree(
+        treeGeo.leafy,
+        this.place(
+          3,
+          6,
+          (x, z) =>
+            this.regionOf(x, z) === 'farm' && !this.inYard(x, z, 4) && this.free(x, z)
+        ),
+        'leafy'
+      );
+    }
+    for (let i = 0; i < 110; i++) {
+      const type = FOREST_MIX[i % FOREST_MIX.length];
+      addTree(
+        treeGeo[type],
+        this.place(
+          3.1,
+          6,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            this.free(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 7
+        ),
+        type
+      );
+    }
+    for (let i = 0; i < 30; i++) {
+      addTree(
+        treeGeo.palm,
+        this.place(
+          3,
+          1.5,
+          (x, z) =>
+            this.isSand(x, z) &&
+            this.regionOf(x, z) !== 'volcano' &&
+            !this.onPath(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 5
+        ),
+        'palm'
+      );
+    }
+    // Cedar (tier 3) and Avallon (tier 5) only spawn on the second island.
+    for (let i = 0; i < 26; i++) {
+      addTree(
+        treeGeo.cedar,
+        this.place(
+          3.1,
+          6,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            this.free(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 10
+        ),
+        'cedar'
+      );
+    }
+    for (let i = 0; i < 6; i++) {
+      addTree(
+        treeGeo.cedar,
+        this.place(6, 6, (x, z) => this.regionOf(x, z) === 'plains' && this.free(x, z)),
+        'cedar'
+      );
+    }
+    for (let i = 0; i < 5; i++) {
+      addTree(
+        treeGeo.avallon,
+        this.place(
+          4.5,
+          8,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            this.free(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 14
+        ),
+        'avallon'
+      );
+    }
+    for (let i = 0; i < 10; i++) {
+      addTree(
+        treeGeo.leafy,
+        this.place(6, 6, (x, z) => this.regionOf(x, z) === 'plains' && this.free(x, z)),
+        'leafy'
+      );
+    }
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -2353,111 +2469,7 @@ export class IslandEngine {
     // Farm & House
     const { house, wallMat } = this.buildFarm();
 
-    const FOREST_MIX: TreeTypeId[] = ['leafy', 'pine', 'oak', 'leafy', 'pine'];
-    // Perimeter & forest trees
-    for (let side = 0; side < 4; side++) {
-      for (let u = -17; u <= 17; u += 3.1) {
-        const [x, z] = [
-          [u, 18],
-          [18, -u],
-          [-u, -18],
-          [-18, u],
-        ][side];
-        const p = {
-          x: FARM.x + x + (rand() - 0.5),
-          z: FARM.z + z + (rand() - 0.5),
-        };
-        if (this.insideIsland(p.x, p.z, 5.8) && !onPath(p.x, p.z, 3.5)) {
-          const type: TreeTypeId = rand() > 0.4 ? 'pine' : 'leafy';
-          addTree(treeGeo[type], p, type);
-        }
-      }
-    }
-    for (let i = 0; i < 22; i++) {
-      addTree(
-        leafy,
-        place(
-          3,
-          6,
-          (x, z) =>
-            this.regionOf(x, z) === 'farm' && !inYard(x, z, 4) && free(x, z)
-        ),
-        'leafy'
-      );
-    }
-    for (let i = 0; i < 110; i++) {
-      const type = FOREST_MIX[i % FOREST_MIX.length];
-      addTree(
-        treeGeo[type],
-        place(
-          3.1,
-          6,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            free(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 7
-        ),
-        type
-      );
-    }
-    for (let i = 0; i < 30; i++) {
-      addTree(
-        palm,
-        place(
-          3,
-          1.5,
-          (x, z) =>
-            this.isSand(x, z) &&
-            this.regionOf(x, z) !== 'volcano' &&
-            !onPath(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 5
-        ),
-        'palm'
-      );
-    }
-    // Cedar (tier 3) and Avallon (tier 5) only spawn on the second island.
-    for (let i = 0; i < 26; i++) {
-      addTree(
-        cedar,
-        place(
-          3.1,
-          6,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            free(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 10
-        ),
-        'cedar'
-      );
-    }
-    for (let i = 0; i < 6; i++) {
-      addTree(
-        cedar,
-        place(6, 6, (x, z) => this.regionOf(x, z) === 'plains' && free(x, z)),
-        'cedar'
-      );
-    }
-    for (let i = 0; i < 5; i++) {
-      addTree(
-        avallon,
-        place(
-          4.5,
-          8,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            free(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 14
-        ),
-        'avallon'
-      );
-    }
-    for (let i = 0; i < 10; i++) {
-      addTree(
-        leafy,
-        place(6, 6, (x, z) => this.regionOf(x, z) === 'plains' && free(x, z)),
-        'leafy'
-      );
-    }
+    this.buildForest(treeGeo, addTree);
 
     // Rocks & swaying grass/flowers
     const rockGeo = merge([
