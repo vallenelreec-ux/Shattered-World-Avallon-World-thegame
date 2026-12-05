@@ -61,6 +61,7 @@ import {
   makePalm,
   makePine,
   makeStump,
+  makeGroundMesh,
   mergeParts,
   type MergePart,
 } from './sceneBuilders';
@@ -1799,71 +1800,15 @@ export class IslandEngine {
     const box = (w: number, h: number, d: number) => makeBox(w, h, d);
 
     // Ground mesh
-    const groundColor = (x: number, z: number) => {
-      if (this.isSand(x, z)) return this.regionOf(x, z) === 'volcano' ? 0x8a7a68 : 0xe4cf94;
-      if (onPath(x, z)) return 0xb8945f;
-      const r = this.regionOf(x, z);
-      if (r === 'volcano')
-        return Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 17
-          ? 0x463c3a
-          : rand() > 0.5
-          ? 0x655a52
-          : 0x5d524b;
-      if (r === 'plains') return rand() > 0.5 ? 0xa9bd4e : 0x9fb347;
-      if (r === 'farm') return inYard(x, z) ? 0x86b350 : 0x74a847;
-      return rand() > 0.5 ? 0x6fae45 : 0x66a33f;
-    };
-    {
-      const N = 220;
-      const rings = [0];
-      const pos: number[] = [];
-      const col: number[] = [];
-      for (let i = 1; i <= 42; i++) rings.push(i / 42);
-      rings.push(1.06);
-      const point = (r: number, i: number): [number, number, number] => {
-        const a = (i / N) * Math.PI * 2;
-        const d = this.edge(a) * r;
-        return [
-          Math.cos(a) * d,
-          r > 1 ? -1.4 : r === 1 ? -0.15 : 0,
-          Math.sin(a) * d,
-        ];
-      };
-      const tri = (
-        a: [number, number, number],
-        b: [number, number, number],
-        c: [number, number, number]
-      ) => {
-        const x = (a[0] + b[0] + c[0]) / 3;
-        const z = (a[2] + b[2] + c[2]) / 3;
-        const color = new THREE.Color(
-          Math.min(a[1], b[1], c[1]) < -1 ? 0xbfa877 : groundColor(x, z)
-        ).multiplyScalar(0.95 + rand() * 0.08);
-        for (const p of [a, b, c]) {
-          pos.push(...p);
-          col.push(color.r, color.g, color.b);
-        }
-      };
-      for (let k = 0; k < rings.length - 1; k++) {
-        for (let i = 0; i < N; i++) {
-          const a = point(rings[k], i);
-          const b = point(rings[k], i + 1);
-          const c = point(rings[k + 1], i + 1);
-          const d = point(rings[k + 1], i);
-          tri(a, c, d);
-          if (k) tri(a, b, c);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      g.computeVertexNormals();
-      const mat = lowMat();
-      mat.side = THREE.DoubleSide;
-      const m = new THREE.Mesh(g, mat);
-      m.receiveShadow = true;
-      scene.add(m);
-    }
+    makeGroundMesh({
+      scene,
+      rand,
+      isSand: (x, z) => this.isSand(x, z),
+      regionOf: (x, z) => this.regionOf(x, z),
+      onPath,
+      inYard,
+      edge: (a: number) => this.edge(a),
+    });
 
     const water = new THREE.Mesh(
       new THREE.PlaneGeometry(240, 240, 56, 56),

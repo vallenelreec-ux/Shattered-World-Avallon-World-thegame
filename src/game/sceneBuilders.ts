@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VOLCANO } from './data';
 
 export type MergePart = [
   THREE.BufferGeometry,
@@ -319,4 +320,84 @@ export function makeStump(rand: () => number): THREE.BufferGeometry {
       [makeCyl(0.27, 0.27, 0.04), 0xd2a76b, 0, 0.42],
     ];
     return mergeParts(rand, parts);
+}
+
+export interface GroundMeshInputs {
+  scene: THREE.Scene;
+  rand: () => number;
+  isSand: (x: number, z: number) => boolean;
+  regionOf: (x: number, z: number) => string;
+  onPath: (x: number, z: number, w?: number) => boolean;
+  inYard: (x: number, z: number, m?: number) => boolean;
+  edge: (a: number) => number;
+}
+
+export function makeGroundMesh(inputs: GroundMeshInputs): THREE.Mesh {
+  const { scene, rand } = inputs;
+  const groundColor = (x: number, z: number) => {
+      if (inputs.isSand(x, z)) return inputs.regionOf(x, z) === 'volcano' ? 0x8a7a68 : 0xe4cf94;
+      if (inputs.onPath(x, z)) return 0xb8945f;
+      const r = inputs.regionOf(x, z);
+      if (r === 'volcano')
+        return Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 17
+          ? 0x463c3a
+          : rand() > 0.5
+          ? 0x655a52
+          : 0x5d524b;
+      if (r === 'plains') return rand() > 0.5 ? 0xa9bd4e : 0x9fb347;
+      if (r === 'farm') return inputs.inYard(x, z) ? 0x86b350 : 0x74a847;
+      return rand() > 0.5 ? 0x6fae45 : 0x66a33f;
+    };
+  {
+      const N = 220;
+      const rings = [0];
+      const pos: number[] = [];
+      const col: number[] = [];
+      for (let i = 1; i <= 42; i++) rings.push(i / 42);
+      rings.push(1.06);
+      const point = (r: number, i: number): [number, number, number] => {
+        const a = (i / N) * Math.PI * 2;
+        const d = inputs.edge(a) * r;
+        return [
+          Math.cos(a) * d,
+          r > 1 ? -1.4 : r === 1 ? -0.15 : 0,
+          Math.sin(a) * d,
+        ];
+      };
+      const tri = (
+        a: [number, number, number],
+        b: [number, number, number],
+        c: [number, number, number]
+      ) => {
+        const x = (a[0] + b[0] + c[0]) / 3;
+        const z = (a[2] + b[2] + c[2]) / 3;
+        const color = new THREE.Color(
+          Math.min(a[1], b[1], c[1]) < -1 ? 0xbfa877 : groundColor(x, z)
+        ).multiplyScalar(0.95 + rand() * 0.08);
+        for (const p of [a, b, c]) {
+          pos.push(...p);
+          col.push(color.r, color.g, color.b);
+        }
+      };
+      for (let k = 0; k < rings.length - 1; k++) {
+        for (let i = 0; i < N; i++) {
+          const a = point(rings[k], i);
+          const b = point(rings[k], i + 1);
+          const c = point(rings[k + 1], i + 1);
+          const d = point(rings[k + 1], i);
+          tri(a, c, d);
+          if (k) tri(a, b, c);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      const mat = makeLowMat();
+      mat.side = THREE.DoubleSide;
+      const m = new THREE.Mesh(g, mat);
+      m.receiveShadow = true;
+      scene.add(m);
+    }
+  return new THREE.Mesh(new THREE.BufferGeometry(), makeLowMat());
 }
