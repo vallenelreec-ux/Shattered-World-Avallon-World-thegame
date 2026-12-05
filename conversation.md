@@ -340,3 +340,10 @@
 - الخطوات: (1) أنواع الكيانات والثوابت إلى engineEntities.ts؛ (2) مساعدات الاستهداف إلى targeting.ts كدوال صِرفة مع فحوص جديدة؛ (3) تجميع anchors/entities للـ manifest إلى islandRuntimeManifest.ts؛ (4) تجميع لقطة الـ HUD إلى hudSnapshot.ts كدالة صِرفة.
 - النتيجة: IslandEngine من 5862 إلى 5608 سطراً، مع فواصل واضحة (وحدات صِرفة قابلة للاختبار) قبل التعامل مع initScene الضخم.
 - الحالة: تم - كل الفحوص ناجحة، والخطوة التالية المقترحة هي استخراج أنظمة initScene كتلة كتلة (terrain ثم scatter) بعد مقارنة manifest المتصفح.
+
+### vibe (Mistral) - استخراج أنظمة initScene الأولى (خطوتا 5-7)
+- القرار: متابعة التقطيع داخل initScene مع قاعدة صارمة: تمرير rand صراحة للدوال المستخرجة، والحفاظ على نفس ترتيب التعريف/التقييم كي يبقى تسلسل rand() متطابقاً بتّياً.
+- الخطوات: (5) مصانع الهندسة الصِرفة (blob/blade/merge/lowMat/cyl/cone/ico/box) إلى sceneBuilders.ts؛ (6) مصانع الأشجار السبعة (leafy/pine/burnt/palm/cedar/avallon/stump) بنفس الملف؛ (7) كتلة الأرضي كاملة إلى makeGroundMesh مع تمرير isSand/regionOf/edge كـ closures.
+- الحماية: wrappers بنفس الأسماء داخل initScene تُبقي مواضع النداءات كما هي؛ lint وverify وbuild ناجحة بعد كل خطوة.
+- تنبيه: هذه الخطوات تلمس بناء المشهد، والأمان الكامل يتطلب مقارنة manifest من المتصفح (تصدير قبل/بعد) قبل الدمج النهائي.
+- الحالة: تم - IslandEngine الآن 5297 سطراً (كان 5862).
