@@ -47,6 +47,7 @@ import {
 import { createIslandBenchmarkRecorder, type IslandBenchmarkOptions } from './islandBenchmark';
 import { makeId, resetIdCounter } from './ids';
 import { tClass, tItem, tNpc, tr } from './i18n';
+import { buildHudSnapshot } from './hudSnapshot';
 import { ENEMY_STATS, type EnemyKind } from '../gameplay/enemies/stats';
 import {
   edgeRadius,
@@ -1663,57 +1664,41 @@ export class IslandEngine {
   }
 
   private emitHud(): void {
-    const zone = zoneAt(this.hero.position.x, this.hero.position.z, this.indoors);
-    const region: RegionId =
-      zone === 'outside' ? regionAt(this.hero.position.x, this.hero.position.z) : zone;
     const counts = this.store.getQuestSummaryCounts();
-    const maxRes = this.store.getMaxResource();
-    const lang = this.store.state.settings?.language;
-    const locked = this.getLockedTarget();
-    const lockedStat = locked ? ENEMY_STATS[locked.kind] : null;
-    this.onHudUpdate({
-      save: this.store.state,
-      hp: Math.ceil(Math.max(0, this.hp)),
-      maxHp: this.store.getMaxHp(),
-      resource: Math.min(maxRes, Math.floor(Math.max(0, this.resource))),
-      maxResource: maxRes,
-      resourceKind: this.store.getResourceKind(),
-      ultCharge: Math.min(100, Math.floor(Math.max(0, this.ultCharge))),
-      dead: this.dead > 0,
-      hurtOpacity: Math.max(0, this.hurt / 350),
-      indoors: this.indoors,
-      region,
-      hint: this.hintText,
-      fastMode: this.fastMode,
-      skillCooldowns: { ...this.skillCooldowns },
-      warcryBuffMs: Math.max(
-        0,
-        Math.max(this.warcryUntil, this.bloodRageUntil) - this.clock
-      ),
-      shieldMs: Math.max(0, this.shieldUntil - this.clock),
-      stealthMs: Math.max(0, this.stealthUntil - this.clock),
-      summonCount: this.summons.length,
-      crouching: this.crouching,
-      autoMode: this.autoMode,
-      interactPrompt:
-        this.currentUsable && !this.dead && !this.currentModal
-          ? this.currentUsable.label()
-          : null,
-      readyTurnInCount: counts.readyTurnInCount,
-      availableQuestCount: counts.availableQuestCount,
-      target:
-        locked && lockedStat
-          ? {
-              id: locked.id,
-              name: tr(lang, lockedStat.name, lockedStat.nameEn),
-              level: locked.level,
-              hp: Math.ceil(Math.max(0, locked.hp)),
-              maxHp: Math.max(1, Math.ceil(locked.maxHp)),
-              boss: !!lockedStat.isBoss,
-            }
-          : null,
-    });
+    this.onHudUpdate(
+      buildHudSnapshot({
+        save: this.store.state,
+        heroX: this.hero.position.x,
+        heroZ: this.hero.position.z,
+        indoors: this.indoors,
+        hp: this.hp,
+        resource: this.resource,
+        ultCharge: this.ultCharge,
+        dead: this.dead,
+        hurt: this.hurt,
+        hintText: this.hintText,
+        fastMode: this.fastMode,
+        skillCooldowns: this.skillCooldowns,
+        warcryUntil: this.warcryUntil,
+        bloodRageUntil: this.bloodRageUntil,
+        shieldUntil: this.shieldUntil,
+        stealthUntil: this.stealthUntil,
+        clock: this.clock,
+        summonCount: this.summons.length,
+        crouching: this.crouching,
+        autoMode: this.autoMode,
+        currentUsable: this.currentUsable,
+        currentModal: this.currentModal,
+        readyTurnInCount: counts.readyTurnInCount,
+        availableQuestCount: counts.availableQuestCount,
+        locked: this.getLockedTarget(),
+        maxHp: this.store.getMaxHp(),
+        maxResource: this.store.getMaxResource(),
+        resourceKind: this.store.getResourceKind(),
+      })
+    );
   }
+
 
   private initScene(): void {
     resetIdCounter();
