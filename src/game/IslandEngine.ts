@@ -2964,6 +2964,118 @@ export class IslandEngine {
   }
 
 
+  private buildWell(): {
+    WELL: { x: number; z: number };
+    ripple: THREE.Mesh;
+    ring: THREE.Mesh;
+    bucket: THREE.Group;
+    rope: THREE.Mesh;
+  } {
+    const WELL = { x: FARM.x + 6, z: FARM.z + 2 };
+    {
+      const stone = this.lowMat();
+      stone.side = THREE.DoubleSide;
+      const wall = this.merge([
+        [new THREE.CylinderGeometry(1.15, 1.22, 1, 14, 2, true), 0x8d8a86, 0, 0.5],
+        [new THREE.CylinderGeometry(0.96, 0.96, 1, 14, 2, true), 0x55524f, 0, 0.5],
+      ]);
+      const m = this.add(wall, WELL.x, WELL.z, { mat: stone });
+      const rim: MergePart[] = [];
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        rim.push([
+          this.box(0.46, 0.17, 0.27).rotateY(Math.PI / 2 - a),
+          i % 2 ? 0xa39f9a : 0x938f8a,
+          Math.cos(a) * 1.07,
+          1.04,
+          Math.sin(a) * 1.07,
+        ]);
+      }
+      rim.push(
+        [this.cyl(0.09, 0.11, 2.9, 6), 0x6d4a2c, -1.25, 1.45, 0],
+        [this.cyl(0.09, 0.11, 2.9, 6), 0x6d4a2c, 1.25, 1.45, 0],
+        [this.cyl(0.07, 0.07, 2.7, 8), 0x8a6038, 0, 2.55, 0, 0, Math.PI / 2],
+        [this.box(3, 0.12, 0.9), 0xa63f32, 0, 3.2, -0.38, -0.5],
+        [this.box(3, 0.12, 0.9), 0xa63f32, 0, 3.2, 0.38, 0.5]
+      );
+      const top = this.add(this.merge(rim), WELL.x, WELL.z);
+      this.block(WELL.x, WELL.z, 1.3);
+      const wellUse = this.usable(
+        WELL.x,
+        WELL.z,
+        2.4,
+        () =>
+          `${tr(this.store.state.settings?.language, 'اجلب الماء', 'Draw Water')} (${Math.floor(this.store.state.well)}/30)`,
+        () => this.fetchWaterFn(),
+        m
+      );
+      top.userData.use = wellUse;
+      this.usables.push(top);
+    }
+
+    const ripple = new THREE.Mesh(
+      new THREE.RingGeometry(0.001, 0.95, 28, 7),
+      new THREE.MeshStandardMaterial({
+        color: 0x35b6dd,
+        emissive: 0x0b3a4a,
+        flatShading: true,
+        roughness: 0.2,
+        side: THREE.DoubleSide,
+      })
+    );
+    ripple.geometry.rotateX(-Math.PI / 2);
+    ripple.position.set(WELL.x, 0.8, WELL.z);
+    this.scene.add(ripple);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 0.9, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xe6fbff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    this.scene.add(ring);
+
+    const bucket = new THREE.Group();
+    bucket.add(
+      new THREE.Mesh(
+        this.merge([
+          [this.cyl(0.27, 0.2, 0.38, 10), 0x8a6038, 0, 0, 0],
+          [this.cyl(0.28, 0.28, 0.06, 10), 0x4a4a52, 0, 0.1, 0],
+          [this.cyl(0.235, 0.235, 0.03, 10), 0x35b6dd, 0, 0.18, 0],
+        ]),
+        this.lowMat()
+      )
+    );
+    const rope = new THREE.Mesh(
+      this.cyl(0.02, 0.02, 1, 5),
+      new THREE.MeshStandardMaterial({ color: 0xc9a066 })
+    );
+    bucket.position.set(WELL.x, 1.8, WELL.z);
+    this.scene.add(bucket, rope);
+
+    this.fetchWaterFn = () => {
+      const n = Math.min(10, Math.floor(this.store.state.well));
+      if (this.wellDraw > 0) return;
+      if (!n) {
+        this.store.say('البئر فارغة. انتظر قليلاً');
+        return;
+      }
+      this.store.state.well -= n;
+      this.wellDraw = 1400;
+      this.wellSplash = 1600;
+      this.store.gainItem('water', n);
+      this.store.say(`+${n} ماء`);
+    };
+
+    return { WELL, ripple, ring, bucket, rope };
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -3199,107 +3311,7 @@ export class IslandEngine {
 
     const ovenLight = this.buildHouseInterior(house);
 
-    // Well
-    const WELL = { x: FARM.x + 6, z: FARM.z + 2 };
-    {
-      const stone = lowMat();
-      stone.side = THREE.DoubleSide;
-      const wall = merge([
-        [new THREE.CylinderGeometry(1.15, 1.22, 1, 14, 2, true), 0x8d8a86, 0, 0.5],
-        [new THREE.CylinderGeometry(0.96, 0.96, 1, 14, 2, true), 0x55524f, 0, 0.5],
-      ]);
-      const m = add(wall, WELL.x, WELL.z, { mat: stone });
-      const rim: MergePart[] = [];
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        rim.push([
-          box(0.46, 0.17, 0.27).rotateY(Math.PI / 2 - a),
-          i % 2 ? 0xa39f9a : 0x938f8a,
-          Math.cos(a) * 1.07,
-          1.04,
-          Math.sin(a) * 1.07,
-        ]);
-      }
-      rim.push(
-        [cyl(0.09, 0.11, 2.9, 6), 0x6d4a2c, -1.25, 1.45, 0],
-        [cyl(0.09, 0.11, 2.9, 6), 0x6d4a2c, 1.25, 1.45, 0],
-        [cyl(0.07, 0.07, 2.7, 8), 0x8a6038, 0, 2.55, 0, 0, Math.PI / 2],
-        [box(3, 0.12, 0.9), 0xa63f32, 0, 3.2, -0.38, -0.5],
-        [box(3, 0.12, 0.9), 0xa63f32, 0, 3.2, 0.38, 0.5]
-      );
-      const top = add(merge(rim), WELL.x, WELL.z);
-      block(WELL.x, WELL.z, 1.3);
-      const wellUse = usable(
-        WELL.x,
-        WELL.z,
-        2.4,
-        () =>
-          `${tr(this.store.state.settings?.language, 'اجلب الماء', 'Draw Water')} (${Math.floor(this.store.state.well)}/30)`,
-        () => this.fetchWaterFn(),
-        m
-      );
-      top.userData.use = wellUse;
-      this.usables.push(top);
-    }
-
-    const ripple = new THREE.Mesh(
-      new THREE.RingGeometry(0.001, 0.95, 28, 7),
-      new THREE.MeshStandardMaterial({
-        color: 0x35b6dd,
-        emissive: 0x0b3a4a,
-        flatShading: true,
-        roughness: 0.2,
-        side: THREE.DoubleSide,
-      })
-    );
-    ripple.geometry.rotateX(-Math.PI / 2);
-    ripple.position.set(WELL.x, 0.8, WELL.z);
-    scene.add(ripple);
-
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.8, 0.9, 24),
-      new THREE.MeshBasicMaterial({
-        color: 0xe6fbff,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    scene.add(ring);
-
-    const bucket = new THREE.Group();
-    bucket.add(
-      new THREE.Mesh(
-        merge([
-          [cyl(0.27, 0.2, 0.38, 10), 0x8a6038, 0, 0, 0],
-          [cyl(0.28, 0.28, 0.06, 10), 0x4a4a52, 0, 0.1, 0],
-          [cyl(0.235, 0.235, 0.03, 10), 0x35b6dd, 0, 0.18, 0],
-        ]),
-        lowMat()
-      )
-    );
-    const rope = new THREE.Mesh(
-      cyl(0.02, 0.02, 1, 5),
-      new THREE.MeshStandardMaterial({ color: 0xc9a066 })
-    );
-    bucket.position.set(WELL.x, 1.8, WELL.z);
-    scene.add(bucket, rope);
-
-    this.fetchWaterFn = () => {
-      const n = Math.min(10, Math.floor(this.store.state.well));
-      if (this.wellDraw > 0) return;
-      if (!n) {
-        this.store.say('البئر فارغة. انتظر قليلاً');
-        return;
-      }
-      this.store.state.well -= n;
-      this.wellDraw = 1400;
-      this.wellSplash = 1600;
-      this.store.gainItem('water', n);
-      this.store.say(`+${n} ماء`);
-    };
+    const { WELL, ripple, ring, bucket, rope } = this.buildWell();
 
     // Plots (9 -> 24)
     const soilDry = new THREE.MeshStandardMaterial({ color: 0x8d6238, roughness: 1 });
