@@ -96,6 +96,14 @@ import type {
 } from './types';
 
 import { TARGET_LOCK_RANGE } from './engineEntities';
+
+const ENGINE_PATHS = [
+  [-27, 46, -27, -15],
+  [-27, 6, 26, 6],
+  [26, 6, 26, 28],
+  [26, 6, 18, -17],
+];
+
 import type {
   ChipParticle,
   HunterTrapEntity,
@@ -1719,10 +1727,144 @@ export class IslandEngine {
   }
 
 
+  private rand: () => number = () => 0;
+  private treeGeo!: Record<TreeTypeId, THREE.BufferGeometry>;
+  private stumpGeo!: THREE.BufferGeometry;
+
+  private blob(r: number, bump = 0.22): THREE.BufferGeometry {
+    return makeBlob(r, bump);
+  }
+
+  private blade(
+    len: number,
+    wide: number,
+    rise: number,
+    droop: number,
+    yaw: number,
+    n = 4,
+    both = true
+  ): THREE.BufferGeometry {
+    return makeBlade(len, wide, rise, droop, yaw, n, both);
+  }
+
+  private merge(parts: MergePart[]): THREE.BufferGeometry {
+    return mergeParts(this.rand, parts);
+  }
+
+  private lowMat(): THREE.MeshStandardMaterial {
+    return makeLowMat();
+  }
+
+  private cyl(a: number, b: number, h: number, n = 6): THREE.BufferGeometry {
+    return makeCyl(a, b, h, n);
+  }
+
+  private cone(r: number, h: number, n = 7): THREE.BufferGeometry {
+    return makeCone(r, h, n);
+  }
+
+  private ico(r: number): THREE.BufferGeometry {
+    return makeIco(r);
+  }
+
+  private box(w: number, h: number, d: number): THREE.BufferGeometry {
+    return makeBox(w, h, d);
+  }
+
+  private add(
+    geo: THREE.BufferGeometry,
+    x: number,
+    z: number,
+    o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
+  ): THREE.Mesh {
+    const m = new THREE.Mesh(geo, o.mat || this.lowMat());
+    m.position.set(x, o.y || 0, z);
+    m.rotation.y = o.ry || 0;
+    m.scale.setScalar(o.s || 1);
+    m.castShadow = m.receiveShadow = true;
+    this.scene.add(m);
+    return m;
+  }
+
+  private block(x: number, z: number, r: number): void {
+    this.solids.push({ id: makeId('solid'), x, z, r });
+  }
+
+  private onPath(x: number, z: number, w = 1.5): boolean {
+    return ENGINE_PATHS.some(([ax, az, bx, bz]) => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const u = Math.max(
+        0,
+        Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))
+      );
+      return Math.hypot(x - ax - dx * u, z - az - dz * u) < w;
+    });
+  }
+
+  private inYard(x: number, z: number, m = 0): boolean {
+    return Math.abs(x - FARM.x) < 15 + m && Math.abs(z - FARM.z) < 15 + m;
+  }
+
+  private free(x: number, z: number): boolean {
+    return !this.isSand(x, z) && !this.onPath(x, z, 2);
+  }
+
+  private place(
+    minGap: number,
+    margin: number,
+    test: (x: number, z: number) => boolean
+  ): { x: number; z: number } | null {
+    for (let n = 0; n < 400; n++) {
+      const x = (this.rand() - 0.5) * 122;
+      const z = (this.rand() - 0.5) * 122;
+      if (
+        this.insideIsland(x, z, margin) &&
+        test(x, z) &&
+        this.solids.every((s) => Math.hypot(s.x - x, s.z - z) > minGap)
+      ) {
+        return { x, z };
+      }
+    }
+    return null;
+  }
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
-    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    this.rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const rand = this.rand;
+    const blob = (r: number, bump = 0.22) => this.blob(r, bump);
+    const blade = (
+      len: number,
+      wide: number,
+      rise: number,
+      droop: number,
+      yaw: number,
+      n = 4,
+      both = true
+    ) => this.blade(len, wide, rise, droop, yaw, n, both);
+    const merge = (parts: MergePart[]) => this.merge(parts);
+    const lowMat = () => this.lowMat();
+    const cyl = (a: number, b: number, h: number, n = 6) => this.cyl(a, b, h, n);
+    const cone = (r: number, h: number, n = 7) => this.cone(r, h, n);
+    const ico = (r: number) => this.ico(r);
+    const box = (w: number, h: number, d: number) => this.box(w, h, d);
+    const add = (
+      geo: THREE.BufferGeometry,
+      x: number,
+      z: number,
+      o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
+    ) => this.add(geo, x, z, o);
+    const block = (x: number, z: number, r: number) => this.block(x, z, r);
+    const free = (x: number, z: number) => this.free(x, z);
+    const place = (
+      minGap: number,
+      margin: number,
+      test: (x: number, z: number) => boolean
+    ) => this.place(minGap, margin, test);
+    const onPath = (x: number, z: number, w = 1.5) => this.onPath(x, z, w);
+    const inYard = (x: number, z: number, m = 0) => this.inYard(x, z, m);
 
     try {
       this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -1763,42 +1905,6 @@ export class IslandEngine {
     });
     scene.add(sun, sun.target);
 
-    const PATHS = [
-      [-27, 46, -27, -15],
-      [-27, 6, 26, 6],
-      [26, 6, 26, 28],
-      [26, 6, 18, -17],
-    ];
-    const onPath = (x: number, z: number, w = 1.5) =>
-      PATHS.some(([ax, az, bx, bz]) => {
-        const dx = bx - ax;
-        const dz = bz - az;
-        const u = Math.max(
-          0,
-          Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))
-        );
-        return Math.hypot(x - ax - dx * u, z - az - dz * u) < w;
-      });
-    const inYard = (x: number, z: number, m = 0) =>
-      Math.abs(x - FARM.x) < 15 + m && Math.abs(z - FARM.z) < 15 + m;
-
-    const blob = (r: number, bump = 0.22) => makeBlob(r, bump);
-    const blade = (
-      len: number,
-      wide: number,
-      rise: number,
-      droop: number,
-      yaw: number,
-      n = 4,
-      both = true
-    ) => makeBlade(len, wide, rise, droop, yaw, n, both);
-    const merge = (parts: MergePart[]) => mergeParts(rand, parts);
-    const lowMat = () => makeLowMat();
-    const cyl = (a: number, b: number, h: number, n = 6) => makeCyl(a, b, h, n);
-    const cone = (r: number, h: number, n = 7) => makeCone(r, h, n);
-    const ico = (r: number) => makeIco(r);
-    const box = (w: number, h: number, d: number) => makeBox(w, h, d);
-
     // Ground mesh
     makeGroundMesh({
       scene,
@@ -1823,43 +1929,6 @@ export class IslandEngine {
     water.geometry.rotateX(-Math.PI / 2);
     water.position.y = -0.45;
     scene.add(water);
-
-    const add = (
-      geo: THREE.BufferGeometry,
-      x: number,
-      z: number,
-      o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
-    ) => {
-      const m = new THREE.Mesh(geo, o.mat || lowMat());
-      m.position.set(x, o.y || 0, z);
-      m.rotation.y = o.ry || 0;
-      m.scale.setScalar(o.s || 1);
-      m.castShadow = m.receiveShadow = true;
-      scene.add(m);
-      return m;
-    };
-    const block = (x: number, z: number, r: number) =>
-      this.solids.push({ id: makeId('solid'), x, z, r });
-    const free = (x: number, z: number) => !this.isSand(x, z) && !onPath(x, z, 2);
-
-    const place = (
-      minGap: number,
-      margin: number,
-      test: (x: number, z: number) => boolean
-    ) => {
-      for (let n = 0; n < 400; n++) {
-        const x = (rand() - 0.5) * 122;
-        const z = (rand() - 0.5) * 122;
-        if (
-          this.insideIsland(x, z, margin) &&
-          test(x, z) &&
-          this.solids.every((s) => Math.hypot(s.x - x, s.z - z) > minGap)
-        ) {
-          return { x, z };
-        }
-      }
-      return null;
-    };
 
     // Trees
     const leafyTree = (dark: number, mid: number, light: number) =>
