@@ -79,4 +79,73 @@ assert.equal(Math.round(Math.hypot(clamped.x, clamped.z) * 1e6) / 1e6, 10);
 assert.equal(clamped.x, 6);
 assert.equal(clamped.z, 8);
 
+import {
+  buildTargetCandidates,
+  nearestEnemy,
+  type EnemyTargetSource,
+} from '../src/game/targeting';
+
+const enemy = (
+  id: string,
+  x: number,
+  z: number,
+  over: Partial<EnemyTargetSource> = {}
+): EnemyTargetSource => ({
+  id,
+  kind: 'wolf',
+  level: 1,
+  baseDmg: 10,
+  heavyDmg: 20,
+  hp: 50,
+  maxHp: 100,
+  angry: false,
+  dead: 0,
+  m: { position: { x, y: 0, z } },
+  ...over,
+});
+
+const heroPos = { x: 0, y: 0, z: 0 };
+
+assert.equal(nearestEnemy([enemy('a', 3, 4)], heroPos, 10)?.id, 'a');
+assert.equal(nearestEnemy([enemy('far', 30, 40)], heroPos, 10), undefined);
+assert.equal(
+  nearestEnemy([enemy('dead', 1, 1, { dead: 1 }), enemy('alive', 5, 5)], heroPos, 10)?.id,
+  'alive'
+);
+assert.equal(
+  nearestEnemy([enemy('a', 3, 4), enemy('b', 6, 8)], heroPos, 100)?.id,
+  'a',
+  'ties and nearer enemies win'
+);
+const elevated = nearestEnemy(
+  [enemy('high', 3, 0, { m: { position: { x: 3, y: 4, z: 0 } } }), enemy('flat', 4.9, 0)],
+  heroPos,
+  10
+);
+assert.equal(elevated?.id, 'flat', '3D distance matches Vector3.distanceTo');
+
+const enemyCandidates = buildTargetCandidates(
+  [
+    enemy('boss', 2, 2, { kind: 'boss_golem', baseDmg: 10, heavyDmg: 20, level: 3, angry: true }),
+    enemy('golem', 4, 4, { kind: 'golem', baseDmg: 10, heavyDmg: 20, level: 3 }),
+    enemy('wolf', 6, 6, { baseDmg: 10, heavyDmg: 20, level: 3 }),
+    enemy('dead', 1, 1, { dead: 2 }),
+  ],
+  heroPos
+);
+assert.equal(enemyCandidates.length, 3);
+assert.deepEqual(
+  enemyCandidates.find((c) => c.id === 'boss')?.threat,
+  10 + 20 * 0.5 + 3 * 2 + 500 + 40
+);
+assert.deepEqual(
+  enemyCandidates.find((c) => c.id === 'golem')?.threat,
+  10 + 20 * 0.5 + 3 * 2 + 120
+);
+assert.deepEqual(
+  enemyCandidates.find((c) => c.id === 'wolf')?.threat,
+  10 + 20 * 0.5 + 3 * 2
+);
+assert.deepEqual(enemyCandidates.find((c) => c.id === 'wolf')?.distance, Math.hypot(6, 6));
+
 console.log('verify-targeting: all checks passed');

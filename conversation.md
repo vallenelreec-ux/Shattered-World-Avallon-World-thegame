@@ -334,3 +334,9 @@
 - الإصلاحات المرافقة في loadGameState: (1) weaponType غير صالح كان يتخطى بقية خطوات الترحيل بصمت، الآن يرجع إلى sword؛ (2) استيراد مفاتيح island-* القديمة كان كوداً ميتاً بعد إضافة دمج العناصر مع الافتراضيات، عاد يعمل للمفاتيح الغائبة من الحفظ.
 - الملفات: scripts/verify-save-migration.ts، scripts/verify-skills.ts، src/game/store.ts، package.json.
 - الحالة: تم - npm run verify (zones + saves + stats + skills + targeting) و npm run lint و npm run build كلها ناجحة.
+
+### vibe (Mistral) - بداية تقطيع IslandEngine خطوات محافظة
+- القرار: تنفيذ البند الآمن رقم 6: استخراجات صغيرة تحافظ على السلوك تماماً، كل خطوة في commit منفصل مع npm run verify وlint وbuild بعد كل خطوة. لا شيء يلمس ترتيب نداءات RNG أو بناء المشهد.
+- الخطوات: (1) أنواع الكيانات والثوابت إلى engineEntities.ts؛ (2) مساعدات الاستهداف إلى targeting.ts كدوال صِرفة مع فحوص جديدة؛ (3) تجميع anchors/entities للـ manifest إلى islandRuntimeManifest.ts؛ (4) تجميع لقطة الـ HUD إلى hudSnapshot.ts كدالة صِرفة.
+- النتيجة: IslandEngine من 5862 إلى 5608 سطراً، مع فواصل واضحة (وحدات صِرفة قابلة للاختبار) قبل التعامل مع initScene الضخم.
+- الحالة: تم - كل الفحوص ناجحة، والخطوة التالية المقترحة هي استخراج أنظمة initScene كتلة كتلة (terrain ثم scatter) بعد مقارنة manifest المتصفح.
