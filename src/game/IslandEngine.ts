@@ -2519,6 +2519,240 @@ export class IslandEngine {
   }
 
 
+  private usable(
+    x: number,
+    z: number,
+    reach: number,
+    label: () => string,
+    act: () => void,
+    mesh?: THREE.Object3D,
+    indoor = false
+  ): UsableTarget {
+    const u: UsableTarget = {
+      id: makeId('usable'),
+      x,
+      z,
+      reach,
+      label,
+      act,
+      indoor,
+    };
+    this.uses.push(u);
+    if (mesh) {
+      mesh.userData.use = u;
+      this.usables.push(mesh);
+    }
+    return u;
+  }
+
+  private buildHero(): WarriorRig {
+    const hero = createWarrior();
+    hero.scale.setScalar(0.34);
+    hero.position.set(BEACH.x, 0, BEACH.z);
+    hero.rotation.y = Math.PI;
+    this.scene.add(hero);
+    this.hero = hero;
+    // An adventurer still has to pick a class; load the class rig after that.
+    if (this.store.state.playerClass !== 'adventurer') {
+      this.syncHeroSkin(true);
+    }
+    this.heroPlate = new MobaNameplate(false);
+    this.scene.add(this.heroPlate.sprite);
+    this.refreshClassAccent();
+
+    const marker = new THREE.Mesh(
+      new THREE.RingGeometry(0.35, 0.5, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.8,
+      })
+    );
+    marker.rotation.x = -Math.PI / 2;
+    marker.visible = false;
+    this.scene.add(marker);
+    this.marker = marker;
+
+    return hero;
+  }
+
+  private buildNpcsAndEnemies(): void {
+    (Object.keys(NPCS) as NpcId[]).forEach((id) => {
+      const def = NPCS[id];
+      const rig = createNpcMesh(def);
+      this.scene.add(rig);
+      this.block(def.x, def.z, 0.6);
+      const u = this.usable(
+        def.x,
+        def.z,
+        2.4,
+        () => {
+          const lang = this.store.state.settings?.language;
+          return `${tr(lang, 'تحدّث مع', 'Talk to')} ${tNpc(lang, id).name}`;
+        },
+        () => this.openModal({ view: 'npc', arg: id }),
+        rig
+      );
+      this.npcs.push({ id, rig, usable: u });
+    });
+
+    // Shadow Wolves (6)
+    const barMat = (c: number) =>
+      new THREE.SpriteMaterial({ color: c, depthTest: false });
+    // Enemies Spawner (Wolves Lv 1-3, Goblins Lv 3-7, Golems Lv 10, Boss Golem Lv 15, Stags Lv 1-2)
+    const spawnEnemy = (
+      kind: EnemyKind,
+      spot: { x: number; z: number },
+      explicitLevel?: number
+    ) => {
+      const stat = ENEMY_STATS[kind];
+      const level =
+        explicitLevel ??
+        stat.minLevel +
+          Math.floor(this.rand() * (stat.maxLevel - stat.minLevel + 1));
+      const lvlOffset = Math.max(0, level - stat.minLevel);
+      const maxHp = stat.baseHp + lvlOffset * stat.hpPerLvl;
+      const def = stat.baseDef + lvlOffset * stat.defPerLvl;
+      const baseDmg = Math.round(stat.baseDmg + lvlOffset * stat.dmgPerLvl);
+      const heavyDmg = Math.round(stat.heavyDmg + lvlOffset * stat.dmgPerLvl);
+      const xpReward = stat.xp + lvlOffset * stat.xpPerLvl;
+
+      const m =
+        kind === 'goblin'
+          ? createGoblin()
+          : kind === 'boss_golem'
+          ? createBossGolem()
+          : kind === 'golem'
+          ? createGolem()
+          : kind === 'stag'
+          ? createStag()
+          : createWolf();
+      m.scale.setScalar(stat.scale);
+      m.position.set(spot.x, 0, spot.z);
+      this.scene.add(m);
+      const mats = new Set<THREE.MeshStandardMaterial>();
+      const idx = this.wolves.length;
+      m.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+          if (mat.emissive) mats.add(mat);
+          o.userData.wolf = idx;
+        }
+      });
+      const plate = new MobaNameplate(Boolean(stat.isBoss));
+      this.scene.add(plate.sprite);
+      this.wolves.push({
+        id: makeId('enemy'),
+        kind,
+        level,
+        def,
+        baseDmg,
+        heavyDmg,
+        xpReward,
+        m,
+        mats,
+        plate,
+        home: spot,
+        hp: maxHp,
+        maxHp,
+        bossPhase: 2,
+        dead: 0,
+        flash: 0,
+        cool: 600,
+        hitIn: -1,
+        dmg: 0,
+        wander: null,
+        wait: this.rand() * 3000,
+        angry: false,
+        slowUntil: 0,
+        stunUntil: 0,
+        lastCombatAt: -10000,
+      });
+    };
+
+    // 6 Shadow Wolves in Forest (Lv 1, 2, 3)
+    for (let i = 0; i < 6; i++) {
+      const spot =
+        this.place(
+          2,
+          7,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            !this.isSand(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 15 &&
+            this.wolves.every(
+              (o) => Math.hypot(o.home.x - x, o.home.z - z) > 7
+            )
+        ) ||
+        this.place(
+          1.5,
+          7,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            !this.isSand(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 15
+        );
+      if (spot) spawnEnemy('wolf', spot, 1 + (i % 3));
+    }
+
+    // 4 Forest Goblins in Forest (Lv 3-7)
+    const goblinLevels = [3, 4, 6, 7];
+    for (let i = 0; i < 4; i++) {
+      const spot = this.place(
+        2,
+        7,
+        (x, z) =>
+          this.regionOf(x, z) === 'forest' &&
+          !this.isSand(x, z) &&
+          Math.hypot(x - BEACH.x, z - BEACH.z) > 18 &&
+          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 6)
+      );
+      if (spot) spawnEnemy('goblin', spot, goblinLevels[i]);
+    }
+
+    // 4 Volcanic Golems in Volcano (Lv 10)
+    for (let i = 0; i < 4; i++) {
+      const spot = this.place(
+        2.5,
+        8,
+        (x, z) =>
+          this.regionOf(x, z) === 'volcano' &&
+          !this.isSand(x, z) &&
+          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) > 16 &&
+          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 8)
+      );
+      if (spot) spawnEnemy('golem', spot, 10);
+    }
+
+    // 1 Elder Lava Golem Boss in Volcano (Lv 15, 3x segmented HP bar)
+    {
+      const bossSpot = this.place(
+        3.5,
+        10,
+        (x, z) =>
+          this.regionOf(x, z) === 'volcano' &&
+          !this.isSand(x, z) &&
+          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) > 17 &&
+          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 28
+      );
+      spawnEnemy('boss_golem', bossSpot || { x: VOLCANO.x - 16, z: VOLCANO.z + 10 }, 15);
+    }
+
+    // 5 Plains Stags in Plains (Lv 1-2)
+    for (let i = 0; i < 5; i++) {
+      const spot = this.place(
+        2,
+        7,
+        (x, z) =>
+          this.regionOf(x, z) === 'plains' &&
+          !this.isSand(x, z) &&
+          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 7)
+      );
+      if (spot) spawnEnemy('stag', spot, 1 + (i % 2));
+    }
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -2729,33 +2963,7 @@ export class IslandEngine {
     removedCampfireLightSlot.name = 'removed-campfire-light-slot';
     scene.add(removedCampfireLightSlot);
 
-    // Player Hero
-    const hero = createWarrior();
-    hero.scale.setScalar(0.34);
-    hero.position.set(BEACH.x, 0, BEACH.z);
-    hero.rotation.y = Math.PI;
-    scene.add(hero);
-    this.hero = hero;
-    // An adventurer still has to pick a class; load the class rig after that.
-    if (this.store.state.playerClass !== 'adventurer') {
-      this.syncHeroSkin(true);
-    }
-    this.heroPlate = new MobaNameplate(false);
-    scene.add(this.heroPlate.sprite);
-    this.refreshClassAccent();
-
-    const marker = new THREE.Mesh(
-      new THREE.RingGeometry(0.35, 0.5, 20),
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.8,
-      })
-    );
-    marker.rotation.x = -Math.PI / 2;
-    marker.visible = false;
-    scene.add(marker);
-    this.marker = marker;
+    const hero = this.buildHero();
 
     const chipGeo = new THREE.TetrahedronGeometry(0.13);
     const chipMats: Record<string, THREE.MeshStandardMaterial> = {
@@ -2764,8 +2972,8 @@ export class IslandEngine {
       herb: new THREE.MeshStandardMaterial({ color: 0x5fe0a0, flatShading: true }),
       water: new THREE.MeshStandardMaterial({ color: 0x58c8ff, flatShading: true }),
     };
+    const marker = this.marker;
 
-    // Interactables helper
     const usable = (
       x: number,
       z: number,
@@ -2774,198 +2982,9 @@ export class IslandEngine {
       act: () => void,
       mesh?: THREE.Object3D,
       indoor = false
-    ): UsableTarget => {
-      const u: UsableTarget = {
-        id: makeId('usable'),
-        x,
-        z,
-        reach,
-        label,
-        act,
-        indoor,
-      };
-      this.uses.push(u);
-      if (mesh) {
-        mesh.userData.use = u;
-        this.usables.push(mesh);
-      }
-      return u;
-    };
+    ): UsableTarget => this.usable(x, z, reach, label, act, mesh, indoor);
 
-    // Spawn 3 Quest Giver NPCs
-    (Object.keys(NPCS) as NpcId[]).forEach((id) => {
-      const def = NPCS[id];
-      const rig = createNpcMesh(def);
-      scene.add(rig);
-      block(def.x, def.z, 0.6);
-      const u = usable(
-        def.x,
-        def.z,
-        2.4,
-        () => {
-          const lang = this.store.state.settings?.language;
-          return `${tr(lang, 'تحدّث مع', 'Talk to')} ${tNpc(lang, id).name}`;
-        },
-        () => this.openModal({ view: 'npc', arg: id }),
-        rig
-      );
-      this.npcs.push({ id, rig, usable: u });
-    });
-
-    // Shadow Wolves (6)
-    const barMat = (c: number) =>
-      new THREE.SpriteMaterial({ color: c, depthTest: false });
-    // Enemies Spawner (Wolves Lv 1-3, Goblins Lv 3-7, Golems Lv 10, Boss Golem Lv 15, Stags Lv 1-2)
-    const spawnEnemy = (
-      kind: EnemyKind,
-      spot: { x: number; z: number },
-      explicitLevel?: number
-    ) => {
-      const stat = ENEMY_STATS[kind];
-      const level =
-        explicitLevel ??
-        stat.minLevel +
-          Math.floor(rand() * (stat.maxLevel - stat.minLevel + 1));
-      const lvlOffset = Math.max(0, level - stat.minLevel);
-      const maxHp = stat.baseHp + lvlOffset * stat.hpPerLvl;
-      const def = stat.baseDef + lvlOffset * stat.defPerLvl;
-      const baseDmg = Math.round(stat.baseDmg + lvlOffset * stat.dmgPerLvl);
-      const heavyDmg = Math.round(stat.heavyDmg + lvlOffset * stat.dmgPerLvl);
-      const xpReward = stat.xp + lvlOffset * stat.xpPerLvl;
-
-      const m =
-        kind === 'goblin'
-          ? createGoblin()
-          : kind === 'boss_golem'
-          ? createBossGolem()
-          : kind === 'golem'
-          ? createGolem()
-          : kind === 'stag'
-          ? createStag()
-          : createWolf();
-      m.scale.setScalar(stat.scale);
-      m.position.set(spot.x, 0, spot.z);
-      scene.add(m);
-      const mats = new Set<THREE.MeshStandardMaterial>();
-      const idx = this.wolves.length;
-      m.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) {
-          const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
-          if (mat.emissive) mats.add(mat);
-          o.userData.wolf = idx;
-        }
-      });
-      const plate = new MobaNameplate(Boolean(stat.isBoss));
-      scene.add(plate.sprite);
-      this.wolves.push({
-        id: makeId('enemy'),
-        kind,
-        level,
-        def,
-        baseDmg,
-        heavyDmg,
-        xpReward,
-        m,
-        mats,
-        plate,
-        home: spot,
-        hp: maxHp,
-        maxHp,
-        bossPhase: 2,
-        dead: 0,
-        flash: 0,
-        cool: 600,
-        hitIn: -1,
-        dmg: 0,
-        wander: null,
-        wait: rand() * 3000,
-        angry: false,
-        slowUntil: 0,
-        stunUntil: 0,
-        lastCombatAt: -10000,
-      });
-    };
-
-    // 6 Shadow Wolves in Forest (Lv 1, 2, 3)
-    for (let i = 0; i < 6; i++) {
-      const spot =
-        place(
-          2,
-          7,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            !this.isSand(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 15 &&
-            this.wolves.every(
-              (o) => Math.hypot(o.home.x - x, o.home.z - z) > 7
-            )
-        ) ||
-        place(
-          1.5,
-          7,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            !this.isSand(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 15
-        );
-      if (spot) spawnEnemy('wolf', spot, 1 + (i % 3));
-    }
-
-    // 4 Forest Goblins in Forest (Lv 3-7)
-    const goblinLevels = [3, 4, 6, 7];
-    for (let i = 0; i < 4; i++) {
-      const spot = place(
-        2,
-        7,
-        (x, z) =>
-          this.regionOf(x, z) === 'forest' &&
-          !this.isSand(x, z) &&
-          Math.hypot(x - BEACH.x, z - BEACH.z) > 18 &&
-          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 6)
-      );
-      if (spot) spawnEnemy('goblin', spot, goblinLevels[i]);
-    }
-
-    // 4 Volcanic Golems in Volcano (Lv 10)
-    for (let i = 0; i < 4; i++) {
-      const spot = place(
-        2.5,
-        8,
-        (x, z) =>
-          this.regionOf(x, z) === 'volcano' &&
-          !this.isSand(x, z) &&
-          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) > 16 &&
-          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 8)
-      );
-      if (spot) spawnEnemy('golem', spot, 10);
-    }
-
-    // 1 Elder Lava Golem Boss in Volcano (Lv 15, 3x segmented HP bar)
-    {
-      const bossSpot = place(
-        3.5,
-        10,
-        (x, z) =>
-          this.regionOf(x, z) === 'volcano' &&
-          !this.isSand(x, z) &&
-          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) > 17 &&
-          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 28
-      );
-      spawnEnemy('boss_golem', bossSpot || { x: VOLCANO.x - 16, z: VOLCANO.z + 10 }, 15);
-    }
-
-    // 5 Plains Stags in Plains (Lv 1-2)
-    for (let i = 0; i < 5; i++) {
-      const spot = place(
-        2,
-        7,
-        (x, z) =>
-          this.regionOf(x, z) === 'plains' &&
-          !this.isSand(x, z) &&
-          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 7)
-      );
-      if (spot) spawnEnemy('stag', spot, 1 + (i % 2));
-    }
+    this.buildNpcsAndEnemies();
 
     // House Interior
     const part = (
