@@ -2005,6 +2005,162 @@ export class IslandEngine {
   }
 
 
+  private buildFarm(): {
+    house: { x: number; z: number; mesh: THREE.Mesh };
+    wallMat: THREE.MeshStandardMaterial;
+  } {
+    const wallMat = this.lowMat();
+    wallMat.transparent = true;
+    const house = (() => {
+      const parts: MergePart[] = [];
+      for (let i = 0; i < 7; i++) {
+        const y = 0.28 + i * 0.46;
+        for (const z of [-3, 3]) {
+          parts.push([
+            this.cyl(0.25, 0.25, 8.5, 7),
+            i % 2 ? 0x8a5a34 : 0x7a4e2e,
+            0,
+            y,
+            z,
+            0,
+            Math.PI / 2,
+          ]);
+        }
+        for (const x of [-4, 4]) {
+          parts.push([
+            this.cyl(0.25, 0.25, 6.5, 7),
+            i % 2 ? 0x7a4e2e : 0x8a5a34,
+            x,
+            y + 0.2,
+            0,
+            Math.PI / 2,
+            0,
+          ]);
+        }
+      }
+      for (const s of [-1, 1]) {
+        parts.push([this.box(9.2, 0.25, 4.5), 0xa63f32, 0, 4.4, s * 1.75, s * 0.62, 0]);
+        parts.push([this.box(9.3, 0.3, 0.3), 0x7d2d25, 0, 3.2, s * 3.58]);
+      }
+      parts.push([this.box(9.3, 0.35, 0.4), 0x7d2d25, 0, 5.68, 0]);
+      for (const x of [-4, 4]) {
+        for (const [w, y] of [
+          [5, 3.65],
+          [3.4, 4.3],
+          [1.7, 4.95],
+        ]) {
+          parts.push([this.box(0.3, 0.68, w), 0x9a6a40, x, y, 0]);
+        }
+      }
+      parts.push(
+        [this.box(1.4, 2.4, 0.2), 0x4a2e1c, 0, 1.2, 3.25],
+        [this.ico(0.1), 0xe8c84a, 0.45, 1.15, 3.4]
+      );
+      for (const x of [-2.4, 2.4]) {
+        parts.push(
+          [this.box(1.3, 1.1, 0.2), 0x5a3b27, x, 1.8, 3.25],
+          [this.box(1, 0.8, 0.24), 0xffd98a, x, 1.8, 3.27],
+          [this.box(0.1, 0.8, 0.28), 0x5a3b27, x, 1.8, 3.28]
+        );
+      }
+      parts.push(
+        [this.box(0.9, 2.6, 0.9), 0x8d8a86, 2.6, 5.3, -1.4],
+        [this.box(2.4, 0.25, 1), 0x9a9690, 0, 0.12, 3.8]
+      );
+      const pos = { x: FARM.x - 4, z: FARM.z - 7, mesh: null as unknown as THREE.Mesh };
+      pos.mesh = this.add(this.merge(parts), pos.x, pos.z, { mat: wallMat });
+      for (let x = -4; x <= 4; x += 1.33) {
+        for (let z = -2.7; z <= 2.7; z += 1.35) {
+          this.block(pos.x + x, pos.z + z, 0.75);
+        }
+      }
+      return pos;
+    })();
+
+    const post = this.merge([
+      [this.cyl(0.14, 0.17, 1.3), 0x8a6038, 0, 0.65],
+      [this.cone(0.17, 0.25, 6), 0x6d4a2c, 0, 1.42],
+    ]);
+    const rails = this.merge([
+      [this.box(1.7, 0.13, 0.09), 0xa57a4a, 0, 0.55],
+      [this.box(1.7, 0.13, 0.09), 0xa57a4a, 0, 1.02],
+    ]);
+    for (let side = 0; side < 4; side++) {
+      for (let u = -15; u < 15; u += 1.5) {
+        const mid = u + 0.75;
+        const at = (v: number): [number, number] =>
+          [
+            [v, 15],
+            [15, -v],
+            [-v, -15],
+            [-15, v],
+          ][side] as [number, number];
+        const gate = side === 0 && Math.abs(mid - 1) < 2.6;
+        const [px, pz] = at(u);
+        if (!(side === 0 && Math.abs(u - 1) < 2.2)) {
+          this.add(post, FARM.x + px, FARM.z + pz);
+        }
+        if (gate) continue;
+        const [mx, mz] = at(mid);
+        this.add(rails, FARM.x + mx, FARM.z + mz, { ry: side % 2 ? Math.PI / 2 : 0 });
+        for (const d of [-0.5, 0, 0.5]) {
+          const [bx, bz] = at(mid + d);
+          this.block(FARM.x + bx, FARM.z + bz, 0.3);
+        }
+      }
+    }
+
+    // Farm gate
+    {
+      const gx = FARM.x + 1;
+      const gz = FARM.z + 15;
+      this.add(
+        this.merge([
+          [this.cyl(0.28, 0.34, 3.4), 0x6d4a2c, -2.4, 1.7],
+          [this.cyl(0.28, 0.34, 3.4), 0x6d4a2c, 2.4, 1.7],
+          [this.box(5.8, 0.4, 0.45), 0x8a5a34, 0, 3.4],
+          [this.box(2.2, 0.7, 0.2), 0xc9a066, 0, 2.9],
+          [this.cone(0.4, 0.5, 4), 0x7d2d25, -2.4, 3.9],
+          [this.cone(0.4, 0.5, 4), 0x7d2d25, 2.4, 3.9],
+        ]),
+        gx,
+        gz
+      );
+      const leaf: MergePart[] = [];
+      for (let i = 0; i < 5; i++) {
+        leaf.push([this.box(0.18, 1.5, 0.09), 0xa57a4a, 0.2 + i * 0.42, 0.85]);
+      }
+      leaf.push(
+        [this.box(2, 0.14, 0.12), 0x8a6038, 1.05, 0.5],
+        [this.box(2, 0.14, 0.12), 0x8a6038, 1.05, 1.25]
+      );
+      const openGate = this.merge(leaf);
+      this.add(openGate, gx - 2.2, gz, { ry: 1.9 });
+      this.add(openGate, gx + 2.2, gz, { ry: 1.25 });
+      this.block(gx - 2.4, gz, 0.4);
+      this.block(gx + 2.4, gz, 0.4);
+    }
+
+    // Hay bales
+    {
+      const hay = this.merge([
+        [this.cyl(0.8, 0.8, 1.2, 10), 0xdcb54e, 0, 0.8, 0, 0, Math.PI / 2],
+        [this.cyl(0.81, 0.81, 0.12, 10), 0xa57a2e, 0, 0.8, 0, 0, Math.PI / 2],
+      ]);
+      for (const [x, z] of [
+        [9, -9],
+        [10.5, -7.5],
+        [11, 5],
+      ]) {
+        this.add(hay, FARM.x + x, FARM.z + z, { ry: this.rand() * 3 });
+        this.block(FARM.x + x, FARM.z + z, 0.9);
+      }
+    }
+
+    return { house, wallMat };
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -2195,153 +2351,7 @@ export class IslandEngine {
     const mountain = this.buildVolcano(burnt, addTree, addRock);
 
     // Farm & House
-    const wallMat = lowMat();
-    wallMat.transparent = true;
-    const house = (() => {
-      const parts: MergePart[] = [];
-      for (let i = 0; i < 7; i++) {
-        const y = 0.28 + i * 0.46;
-        for (const z of [-3, 3]) {
-          parts.push([
-            cyl(0.25, 0.25, 8.5, 7),
-            i % 2 ? 0x8a5a34 : 0x7a4e2e,
-            0,
-            y,
-            z,
-            0,
-            Math.PI / 2,
-          ]);
-        }
-        for (const x of [-4, 4]) {
-          parts.push([
-            cyl(0.25, 0.25, 6.5, 7),
-            i % 2 ? 0x7a4e2e : 0x8a5a34,
-            x,
-            y + 0.2,
-            0,
-            Math.PI / 2,
-            0,
-          ]);
-        }
-      }
-      for (const s of [-1, 1]) {
-        parts.push([box(9.2, 0.25, 4.5), 0xa63f32, 0, 4.4, s * 1.75, s * 0.62, 0]);
-        parts.push([box(9.3, 0.3, 0.3), 0x7d2d25, 0, 3.2, s * 3.58]);
-      }
-      parts.push([box(9.3, 0.35, 0.4), 0x7d2d25, 0, 5.68, 0]);
-      for (const x of [-4, 4]) {
-        for (const [w, y] of [
-          [5, 3.65],
-          [3.4, 4.3],
-          [1.7, 4.95],
-        ]) {
-          parts.push([box(0.3, 0.68, w), 0x9a6a40, x, y, 0]);
-        }
-      }
-      parts.push(
-        [box(1.4, 2.4, 0.2), 0x4a2e1c, 0, 1.2, 3.25],
-        [ico(0.1), 0xe8c84a, 0.45, 1.15, 3.4]
-      );
-      for (const x of [-2.4, 2.4]) {
-        parts.push(
-          [box(1.3, 1.1, 0.2), 0x5a3b27, x, 1.8, 3.25],
-          [box(1, 0.8, 0.24), 0xffd98a, x, 1.8, 3.27],
-          [box(0.1, 0.8, 0.28), 0x5a3b27, x, 1.8, 3.28]
-        );
-      }
-      parts.push(
-        [box(0.9, 2.6, 0.9), 0x8d8a86, 2.6, 5.3, -1.4],
-        [box(2.4, 0.25, 1), 0x9a9690, 0, 0.12, 3.8]
-      );
-      const pos = { x: FARM.x - 4, z: FARM.z - 7, mesh: null as unknown as THREE.Mesh };
-      pos.mesh = add(merge(parts), pos.x, pos.z, { mat: wallMat });
-      for (let x = -4; x <= 4; x += 1.33) {
-        for (let z = -2.7; z <= 2.7; z += 1.35) {
-          block(pos.x + x, pos.z + z, 0.75);
-        }
-      }
-      return pos;
-    })();
-
-    const post = merge([
-      [cyl(0.14, 0.17, 1.3), 0x8a6038, 0, 0.65],
-      [cone(0.17, 0.25, 6), 0x6d4a2c, 0, 1.42],
-    ]);
-    const rails = merge([
-      [box(1.7, 0.13, 0.09), 0xa57a4a, 0, 0.55],
-      [box(1.7, 0.13, 0.09), 0xa57a4a, 0, 1.02],
-    ]);
-    for (let side = 0; side < 4; side++) {
-      for (let u = -15; u < 15; u += 1.5) {
-        const mid = u + 0.75;
-        const at = (v: number): [number, number] =>
-          [
-            [v, 15],
-            [15, -v],
-            [-v, -15],
-            [-15, v],
-          ][side] as [number, number];
-        const gate = side === 0 && Math.abs(mid - 1) < 2.6;
-        const [px, pz] = at(u);
-        if (!(side === 0 && Math.abs(u - 1) < 2.2)) {
-          add(post, FARM.x + px, FARM.z + pz);
-        }
-        if (gate) continue;
-        const [mx, mz] = at(mid);
-        add(rails, FARM.x + mx, FARM.z + mz, { ry: side % 2 ? Math.PI / 2 : 0 });
-        for (const d of [-0.5, 0, 0.5]) {
-          const [bx, bz] = at(mid + d);
-          block(FARM.x + bx, FARM.z + bz, 0.3);
-        }
-      }
-    }
-
-    // Farm gate
-    {
-      const gx = FARM.x + 1;
-      const gz = FARM.z + 15;
-      add(
-        merge([
-          [cyl(0.28, 0.34, 3.4), 0x6d4a2c, -2.4, 1.7],
-          [cyl(0.28, 0.34, 3.4), 0x6d4a2c, 2.4, 1.7],
-          [box(5.8, 0.4, 0.45), 0x8a5a34, 0, 3.4],
-          [box(2.2, 0.7, 0.2), 0xc9a066, 0, 2.9],
-          [cone(0.4, 0.5, 4), 0x7d2d25, -2.4, 3.9],
-          [cone(0.4, 0.5, 4), 0x7d2d25, 2.4, 3.9],
-        ]),
-        gx,
-        gz
-      );
-      const leaf: MergePart[] = [];
-      for (let i = 0; i < 5; i++) {
-        leaf.push([box(0.18, 1.5, 0.09), 0xa57a4a, 0.2 + i * 0.42, 0.85]);
-      }
-      leaf.push(
-        [box(2, 0.14, 0.12), 0x8a6038, 1.05, 0.5],
-        [box(2, 0.14, 0.12), 0x8a6038, 1.05, 1.25]
-      );
-      const openGate = merge(leaf);
-      add(openGate, gx - 2.2, gz, { ry: 1.9 });
-      add(openGate, gx + 2.2, gz, { ry: 1.25 });
-      block(gx - 2.4, gz, 0.4);
-      block(gx + 2.4, gz, 0.4);
-    }
-
-    // Hay bales
-    {
-      const hay = merge([
-        [cyl(0.8, 0.8, 1.2, 10), 0xdcb54e, 0, 0.8, 0, 0, Math.PI / 2],
-        [cyl(0.81, 0.81, 0.12, 10), 0xa57a2e, 0, 0.8, 0, 0, Math.PI / 2],
-      ]);
-      for (const [x, z] of [
-        [9, -9],
-        [10.5, -7.5],
-        [11, 5],
-      ]) {
-        add(hay, FARM.x + x, FARM.z + z, { ry: rand() * 3 });
-        block(FARM.x + x, FARM.z + z, 0.9);
-      }
-    }
+    const { house, wallMat } = this.buildFarm();
 
     const FOREST_MIX: TreeTypeId[] = ['leafy', 'pine', 'oak', 'leafy', 'pine'];
     // Perimeter & forest trees
