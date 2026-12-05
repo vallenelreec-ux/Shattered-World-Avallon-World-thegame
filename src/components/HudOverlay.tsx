@@ -93,6 +93,13 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   const pocketId = save.quickPocketItem;
   const pocketCount = pocketId ? save.items[pocketId] || 0 : 0;
   const showJoystick = save.settings?.showJoystick ?? true;
+  const targetPriority = save.settings?.targetPriority ?? 'nearest';
+  const priorityLabel =
+    targetPriority === 'lowestHp'
+      ? tr(lang, 'أقل صحة', 'Lowest HP')
+      : targetPriority === 'threat'
+      ? tr(lang, 'الأخطر', 'Danger')
+      : tr(lang, 'الأقرب', 'Nearest');
 
   useEffect(() => {
     if (!showJoystick) engine?.setAnalogInput(0, 0);
@@ -290,6 +297,54 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </div>
           )}
         </div>
+
+        {/* Locked Target Frame (kept below the player status bars) */}
+        {hud.target && (
+          <div className="pointer-events-auto w-[198px] rounded-xl border border-[#ff6a5a]/55 bg-[#1a0f0f]/92 px-3 py-2 shadow-lg sm:w-[224px]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate text-xs font-bold text-[#ffd0c8]">
+                  {hud.target.name}
+                </div>
+                <div className="text-[10px] text-white/60 tabular-nums">
+                  {tr(lang, 'مستوى', 'Lv')} {hud.target.level}
+                  {hud.target.boss
+                    ? ` · ${tr(lang, 'زعيم', 'Boss')}`
+                    : ''}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => engine?.cycleTargetPriority()}
+                title={tr(
+                  lang,
+                  'تغيير أولوية الهدف',
+                  'Change target priority'
+                )}
+                className="shrink-0 rounded-md border border-[#ff6a5a]/45 bg-black/30 px-1.5 py-0.5 text-[9px] font-bold text-[#ffd0c8] transition hover:border-[#ff8a7a] active:scale-95"
+              >
+                🎯 {priorityLabel}
+              </button>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+              <div
+                className="h-full bg-[#ff5a4a] transition-all duration-150"
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      (hud.target.hp / Math.max(1, hud.target.maxHp)) * 100
+                    )
+                  )}%`,
+                }}
+              />
+            </div>
+            <div className="mt-0.5 text-right text-[10px] font-semibold text-white/75 tabular-nums">
+              {hud.target.hp}/{hud.target.maxHp}
+            </div>
+          </div>
+        )}
 
         {/* Navigation Strip */}
         <div className="pointer-events-auto flex flex-wrap gap-1.5">

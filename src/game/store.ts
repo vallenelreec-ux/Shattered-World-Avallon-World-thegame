@@ -125,6 +125,7 @@ function createFreshState(): GameSaveState {
       soundEnabled: true,
       language: 'ar',
       showJoystick: true,
+      targetPriority: 'nearest',
     },
   };
 }

@@ -1,3 +1,5 @@
+import type { TargetPriority } from './targeting';
+
 export type RegionId = 'forest' | 'plains' | 'farm' | 'volcano' | 'beach' | 'house';
 
 export type ItemId =
@@ -87,6 +89,7 @@ export interface GameSettings {
   soundEnabled: boolean;
   language: GameLanguage;
   showJoystick: boolean;
+  targetPriority: TargetPriority;
 }
 
 export type WeaponId = 'sword' | 'bow' | 'staff';
@@ -324,6 +327,15 @@ export type ModalView =
   | { view: 'npc'; arg: NpcId }
   | { view: 'classTrial' };
 
+export interface HudTarget {
+  id: string;
+  name: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  boss: boolean;
+}
+
 export interface HudSnapshot {
   save: GameSaveState;
   hp: number;
@@ -348,4 +360,5 @@ export interface HudSnapshot {
   interactPrompt: string | null;
   readyTurnInCount: number;
   availableQuestCount: number;
+  target: HudTarget | null;
 }

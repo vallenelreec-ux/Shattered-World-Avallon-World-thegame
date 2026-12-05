@@ -49,6 +49,7 @@ export default function App() {
     interactPrompt: null,
     readyTurnInCount: 0,
     availableQuestCount: store.getQuestSummaryCounts().availableQuestCount,
+    target: null,
   }));
 
   const activeLanguage =

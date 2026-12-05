@@ -55,6 +55,11 @@ import {
   zoneAt,
 } from '../world/islandGeography';
 import type { GameStore } from './store';
+import {
+  TargetLock,
+  type TargetCandidate,
+  type TargetPriority,
+} from './targeting';
 import type {
   ActiveSkillId,
   CropId,
@@ -65,6 +70,8 @@ import type {
   RegionId,
   TreeTypeId,
 } from './types';
+
+const TARGET_LOCK_RANGE = 16;
 
 interface SolidCircle {
   id: string;
@@ -251,6 +258,8 @@ export class IslandEngine {
   private hero!: WarriorRig;
   private heroPlate!: MobaNameplate;
   private marker!: THREE.Mesh;
+  private targetRing!: THREE.Mesh;
+  private targetLock = new TargetLock();
   private wolves: WolfEntity[] = [];
   private npcs: { id: NpcId; rig: NpcRig; usable: UsableTarget }[] = [];
   private trees: TreeObj[] = [];
@@ -1719,6 +1728,120 @@ export class IslandEngine {
       .sort((a, b) => a.d - b.d)[0]?.o;
   }
 
+  private targetCandidates(): TargetCandidate[] {
+    return this.wolves
+      .filter((o) => !o.dead)
+      .map((o) => {
+        const stat = ENEMY_STATS[o.kind];
+        return {
+          id: o.id,
+          x: o.m.position.x,
+          z: o.m.position.z,
+          hp: o.hp,
+          maxHp: o.maxHp,
+          level: o.level,
+          threat:
+            o.baseDmg +
+            o.heavyDmg * 0.5 +
+            o.level * 2 +
+            (stat.isBoss ? 500 : o.kind === 'golem' ? 120 : 0) +
+            (o.angry ? 40 : 0),
+          distance: Math.hypot(
+            o.m.position.x - this.hero.position.x,
+            o.m.position.z - this.hero.position.z
+          ),
+        };
+      });
+  }
+
+  private getLockedTarget(): WolfEntity | null {
+    if (!this.targetLock.id) return null;
+    const candidate = this.targetLock.validate(
+      this.targetCandidates(),
+      TARGET_LOCK_RANGE
+    );
+    if (!candidate) return null;
+    return (
+      this.wolves.find((o) => o.id === candidate.id && !o.dead) ?? null
+    );
+  }
+
+  private clearTargetLock(): void {
+    this.targetLock.clear();
+    if (this.targetRing) this.targetRing.visible = false;
+  }
+
+  private toggleTargetLock(wolf: WolfEntity): void {
+    if (this.dead || this.indoors) return;
+    if (this.targetLock.has(wolf.id)) {
+      this.clearTargetLock();
+      this.emitHud();
+      return;
+    }
+    const distance = Math.hypot(
+      wolf.m.position.x - this.hero.position.x,
+      wolf.m.position.z - this.hero.position.z
+    );
+    if (distance > TARGET_LOCK_RANGE) {
+      const lang = this.store.state.settings?.language;
+      this.hintText = tr(
+        lang,
+        'الهدف بعيد جداً (أقصى مدى 16)',
+        'Target is too far (max 16)'
+      );
+      this.emitHud();
+      return;
+    }
+    this.targetLock.toggle(wolf.id);
+    this.job = null;
+    this.goal = null;
+    this.marker.visible = false;
+    this.emitHud();
+  }
+
+  public cycleTargetPriority(): void {
+    const order: TargetPriority[] = ['nearest', 'lowestHp', 'threat'];
+    const current = this.store.state.settings?.targetPriority ?? 'nearest';
+    const index = Math.max(0, order.indexOf(current));
+    const next = order[(index + 1) % order.length];
+    this.store.updateSettings({ targetPriority: next });
+    const lang = this.store.state.settings?.language;
+    const labels: Record<TargetPriority, [string, string]> = {
+      nearest: ['الأقرب', 'Nearest'],
+      lowestHp: ['أقل صحة', 'Lowest HP'],
+      threat: ['الأخطر', 'Most Dangerous'],
+    };
+    this.hintText = tr(
+      lang,
+      `أولوية الهدف: ${labels[next][0]}`,
+      `Target priority: ${labels[next][1]}`
+    );
+    this.emitHud();
+  }
+
+  private updateTargetLock(): void {
+    if (!this.targetRing) return;
+    if (this.dead || this.indoors || this.clock < this.stealthUntil) {
+      this.clearTargetLock();
+      return;
+    }
+    const target = this.getLockedTarget();
+    if (!target) {
+      this.clearTargetLock();
+      return;
+    }
+    const size =
+      target.kind === 'boss_golem' ? 2.4 : target.kind === 'golem' ? 1.7 : 1;
+    const pulse = 1 + Math.sin(this.clock * 0.006) * 0.08;
+    this.targetRing.position.set(
+      target.m.position.x,
+      0.16,
+      target.m.position.z
+    );
+    this.targetRing.scale.setScalar(size * pulse);
+    this.targetRing.visible = true;
+  }
+
   private edge(a: number): number {
     return edgeRadius(a);
   }
@@ -1784,6 +1907,9 @@ export class IslandEngine {
       zone === 'outside' ? regionAt(this.hero.position.x, this.hero.position.z) : zone;
     const counts = this.store.getQuestSummaryCounts();
     const maxRes = this.store.getMaxResource();
+    const lang = this.store.state.settings?.language;
+    const locked = this.getLockedTarget();
+    const lockedStat = locked ? ENEMY_STATS[locked.kind] : null;
     this.onHudUpdate({
       save: this.store.state,
       hp: Math.ceil(Math.max(0, this.hp)),
@@ -1814,6 +1940,17 @@ export class IslandEngine {
           : null,
       readyTurnInCount: counts.readyTurnInCount,
       availableQuestCount: counts.availableQuestCount,
+      target:
+        locked && lockedStat
+          ? {
+              id: locked.id,
+              name: tr(lang, lockedStat.name, lockedStat.nameEn),
+              level: locked.level,
+              hp: Math.ceil(Math.max(0, locked.hp)),
+              maxHp: Math.max(1, Math.ceil(locked.maxHp)),
+              boss: !!lockedStat.isBoss,
+            }
+          : null,
     });
   }
 
@@ -3809,10 +3946,9 @@ export class IslandEngine {
             o.m.getObjectById(bite.object.id)
           );
           if (found) {
-            this.job = found;
-            this.goal = { x: found.m.position.x, z: found.m.position.z };
-            this.marker.position.set(this.goal.x, 0.05, this.goal.z);
-            this.marker.visible = true;
+            // Clicking an enemy only locks it; chasing starts from the attack
+            // button so a tap cannot pull the hero out of position.
+            this.toggleTargetLock(found);
             return;
           }
         }
@@ -4107,6 +4243,7 @@ export class IslandEngine {
       }
       if (o.hp <= 0) {
         o.dead = 1;
+        if (this.targetLock.has(o.id)) this.clearTargetLock();
         o.plate.sprite.visible = false;
         this.vfx.spawnDeathBurst(o.m.position.x, o.m.position.z);
         this.impactShake = Math.max(
@@ -5297,6 +5434,7 @@ export class IslandEngine {
         this.hp = 0;
         this.goal = null;
         this.job = null;
+        this.clearTargetLock();
         this.hits.length = 0;
         this.marker.visible = false;
         this.hintText = tr(
@@ -5632,6 +5770,7 @@ export class IslandEngine {
       sun.position.set(h.x + 8, 22, h.z - 2);
       sun.target.position.copy(h);
 
+      this.updateTargetLock();
       this.renderer.render(scene, cam);
       this.benchmarkRecorder?.recordFrame(t);
 
@@ -5641,6 +5780,25 @@ export class IslandEngine {
         this.emitHud();
       }
     });
+
+    // Added last so existing scene traversal paths stay stable for the
+    // runtime manifest. Excluded from placements via userData below.
+    const targetRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.74, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0xff4a3c,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    targetRing.rotation.x = -Math.PI / 2;
+    targetRing.visible = false;
+    targetRing.userData.runtimeManifestExclude = true;
+    scene.add(targetRing);
+    this.targetRing = targetRing;
 
     this.emitHud();
   }
@@ -5672,6 +5830,13 @@ export class IslandEngine {
     this.detachFikitHero = null;
     this.vfx?.dispose();
     this.heroPlate?.dispose();
+    if (this.targetRing) {
+      this.targetRing.geometry.dispose();
+      const material = this.targetRing.material;
+      if (Array.isArray(material)) material.forEach((m) => m.dispose());
+      else material.dispose();
+      this.targetRing.removeFromParent();
+    }
     for (const o of this.wolves) o.plate.dispose();
     this.resizeObserver?.disconnect();
     window.removeEventListener('pointerup', this.onPointerUpBound);
