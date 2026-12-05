@@ -3279,6 +3279,49 @@ export class IslandEngine {
   }
 
 
+  private buildMarketStall(): void {
+    {
+      const x = FARM.x + 7.5;
+      const z = FARM.z + 9.5;
+      const m = this.add(
+        this.merge([
+          [this.box(2.4, 1, 0.9), 0x8a5a34, 0, 0.5, 0],
+          [this.box(2.6, 0.14, 1.1), 0xb07d4a, 0, 1.05, 0],
+          [this.cyl(0.08, 0.08, 2.5, 6), 0x6d4a2c, -1.2, 1.25, -0.45],
+          [this.cyl(0.08, 0.08, 2.5, 6), 0x6d4a2c, 1.2, 1.25, -0.45],
+          ...[-1.05, -0.35, 0.35, 1.05].map(
+            (dx, i): MergePart => [
+              this.box(0.7, 0.1, 1.5),
+              i % 2 ? 0xf0e6d2 : 0xc8402f,
+              dx,
+              2.5,
+              0,
+              0.2,
+              0,
+            ]
+          ),
+          [this.ico(0.18), 0xf08a28, -0.7, 1.28, 0.1],
+          [this.ico(0.18), 0xe0372b, -0.3, 1.26, 0.2],
+          [this.blob(0.24), 0x7fc24e, 0.25, 1.3, 0.1],
+          [this.cyl(0.2, 0.2, 0.3, 8), 0xd9b83f, 0.75, 1.27, 0.1],
+        ]),
+        x,
+        z
+      );
+      this.block(x - 0.6, z, 0.8);
+      this.block(x + 0.6, z, 0.8);
+      this.usable(
+        x,
+        z,
+        2.1,
+        () => tr(this.store.state.settings?.language, 'كشك السوق', 'Market Stall'),
+        () => this.openModal({ view: 'shop' }),
+        m
+      );
+    }
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -3519,46 +3562,7 @@ export class IslandEngine {
     const { plots, isRipe, soilDry, soilWet, soilLocked, young, ripe, dropMark, ripeMark } =
       this.buildPlots(chipGeo, chipMats);
 
-    // Market stall
-    {
-      const x = FARM.x + 7.5;
-      const z = FARM.z + 9.5;
-      const m = add(
-        merge([
-          [box(2.4, 1, 0.9), 0x8a5a34, 0, 0.5, 0],
-          [box(2.6, 0.14, 1.1), 0xb07d4a, 0, 1.05, 0],
-          [cyl(0.08, 0.08, 2.5, 6), 0x6d4a2c, -1.2, 1.25, -0.45],
-          [cyl(0.08, 0.08, 2.5, 6), 0x6d4a2c, 1.2, 1.25, -0.45],
-          ...[-1.05, -0.35, 0.35, 1.05].map(
-            (dx, i): MergePart => [
-              box(0.7, 0.1, 1.5),
-              i % 2 ? 0xf0e6d2 : 0xc8402f,
-              dx,
-              2.5,
-              0,
-              0.2,
-              0,
-            ]
-          ),
-          [ico(0.18), 0xf08a28, -0.7, 1.28, 0.1],
-          [ico(0.18), 0xe0372b, -0.3, 1.26, 0.2],
-          [blob(0.24), 0x7fc24e, 0.25, 1.3, 0.1],
-          [cyl(0.2, 0.2, 0.3, 8), 0xd9b83f, 0.75, 1.27, 0.1],
-        ]),
-        x,
-        z
-      );
-      block(x - 0.6, z, 0.8);
-      block(x + 0.6, z, 0.8);
-      usable(
-        x,
-        z,
-        2.1,
-        () => tr(this.store.state.settings?.language, 'كشك السوق', 'Market Stall'),
-        () => this.openModal({ view: 'shop' }),
-        m
-      );
-    }
+    this.buildMarketStall();
 
     // Raycasting & Pointer movement
     const ray = new THREE.Raycaster();
