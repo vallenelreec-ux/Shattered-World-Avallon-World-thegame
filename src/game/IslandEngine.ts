@@ -3076,6 +3076,209 @@ export class IslandEngine {
   }
 
 
+  private buildPlots(
+    chipGeo: THREE.BufferGeometry,
+    chipMats: Record<string, THREE.MeshStandardMaterial>
+  ): {
+    plots: {
+      id: string;
+      i: number;
+      x: number;
+      z: number;
+      soil: THREE.Mesh;
+      plants: THREE.Mesh[];
+      mark: THREE.Mesh;
+    }[];
+    isRipe: (s: { c: CropId | null; g: number }) => boolean;
+    soilDry: THREE.MeshStandardMaterial;
+    soilWet: THREE.MeshStandardMaterial;
+    soilLocked: THREE.MeshStandardMaterial;
+    young: Record<CropId, THREE.BufferGeometry>;
+    ripe: Record<CropId, THREE.BufferGeometry>;
+    dropMark: THREE.MeshBasicMaterial;
+    ripeMark: THREE.MeshBasicMaterial;
+  } {
+    const soilDry = new THREE.MeshStandardMaterial({ color: 0x8d6238, roughness: 1 });
+    const soilWet = new THREE.MeshStandardMaterial({ color: 0x4f321d, roughness: 0.8 });
+    const soilLocked = new THREE.MeshStandardMaterial({ color: 0x6f9446, roughness: 1 });
+    const leaves = (
+      n: number,
+      len: number,
+      wide: number,
+      rise: number,
+      droop: number,
+      c: [number, number]
+    ): MergePart[] =>
+      Array.from({ length: n }, (_, i) => [
+        this.blade(len, wide, rise, droop, (i * Math.PI * 2) / n + 0.3),
+        i % 2 ? c[0] : c[1],
+        0,
+        0.02,
+        0,
+      ]);
+    const stalks = (c: number, head: number): MergePart[] => {
+      const p: MergePart[] = [];
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4;
+        const r = i ? 0.17 : 0;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        p.push(
+          [this.cyl(0.014, 0.022, 0.75, 4), c, x, 0.38, z],
+          [this.cone(0.055, 0.24, 5), head, x, 0.84, z]
+        );
+      }
+      return p;
+    };
+    const young: Record<CropId, THREE.BufferGeometry> = {
+      lettuce: this.merge(leaves(5, 0.2, 0.08, 0.18, 0.05, [0x7fc24e, 0x9bd65f])),
+      carrot: this.merge(leaves(6, 0.2, 0.035, 0.3, 0.06, [0x4f9a35, 0x6cb445])),
+      wheat: this.merge(stalks(0x5aa83e, 0x7fc24e)),
+      tomato: this.merge([
+        [this.cyl(0.025, 0.035, 0.5, 5), 0x3f8636, 0, 0.25],
+        [this.blob(0.22), 0x4f9a35, 0, 0.45],
+      ]),
+    };
+    const ripe: Record<CropId, THREE.BufferGeometry> = {
+      lettuce: this.merge([
+        ...leaves(8, 0.36, 0.17, 0.22, 0.12, [0x7fc24e, 0x9bd65f]),
+        ...leaves(5, 0.2, 0.11, 0.3, 0.03, [0xb5e676, 0xcdf08e]),
+        [this.blob(0.15), 0xcdf08e, 0, 0.17],
+      ]),
+      carrot: this.merge([
+        ...leaves(9, 0.36, 0.045, 0.65, 0.2, [0x4f9a35, 0x6cb445]),
+        [this.cone(0.13, 0.26, 8), 0xf08a28, 0, 0.08, 0, Math.PI, 0],
+        [this.cyl(0.125, 0.12, 0.07, 8), 0xf08a28, 0, 0.23],
+      ]),
+      wheat: this.merge(stalks(0xcfa93a, 0xf0d25a)),
+      tomato: this.merge([
+        [this.cyl(0.03, 0.045, 0.85, 5), 0x8a6038, 0, 0.42],
+        [this.blob(0.3), 0x3f8636, 0, 0.52],
+        [this.blob(0.22), 0x55a845, 0.1, 0.8],
+        [this.ico(0.11), 0xe0372b, 0.26, 0.5, 0.14],
+        [this.ico(0.1), 0xe0372b, -0.2, 0.64, 0.2],
+        [this.ico(0.1), 0xf0502f, 0.12, 0.9, 0.14],
+        [this.ico(0.09), 0xe0372b, 0.08, 0.4, 0.3],
+      ]),
+    };
+    const cropMat = this.lowMat();
+    cropMat.side = THREE.DoubleSide;
+    const dropMark = new THREE.MeshBasicMaterial({ color: 0x58c8ff });
+    const ripeMark = new THREE.MeshBasicMaterial({ color: 0xffe14a });
+
+    this.spawnBurstFn = (p, kind) => {
+      for (let i = 0; i < 10; i++) {
+        const m = new THREE.Mesh(chipGeo, chipMats[kind]);
+        m.position.set(p.x + (this.rand() - 0.5), 0.8, p.z + (this.rand() - 0.5));
+        this.scene.add(m);
+        this.chips.push({
+          id: makeId('chip'),
+          m,
+          v: new THREE.Vector3(this.rand() - 0.5, this.rand() * 0.6, this.rand() - 0.5).multiplyScalar(0.006),
+          life: 600,
+        });
+      }
+    };
+
+    const plots: {
+      id: string;
+      i: number;
+      x: number;
+      z: number;
+      soil: THREE.Mesh;
+      plants: THREE.Mesh[];
+      mark: THREE.Mesh;
+    }[] = [];
+    const SPOTS: [number, number][] = [];
+    for (const col of [3, 4, 5]) for (const r of [0, 1, 2]) SPOTS.push([col, r]);
+    for (const col of [2, 1, 0]) for (const r of [0, 1, 2]) SPOTS.push([col, r]);
+    for (let col = 5; col >= 0; col--) SPOTS.push([col, 3]);
+
+    const isRipe = (s: { c: CropId | null; g: number }) =>
+      Boolean(s.c && s.g >= CROPS[s.c].min * 60);
+    const timeLeft = (s: { c: CropId | null; g: number }) => {
+      if (!s.c) return '0:00';
+      const t = Math.ceil(CROPS[s.c].min * 60 - s.g);
+      return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    };
+
+    SPOTS.forEach(([col, r], i) => {
+      const x = FARM.x - 12.4 + col * 2.1;
+      const z = FARM.z + 1 + r * 2.1;
+      const soil = this.add(this.box(1.8, 0.14, 1.8), x, z, { y: 0.05, mat: soilLocked });
+      if (import.meta.env.DEV) {
+        registerRuntimePlacement(soil, {
+          id: `plot-${i}`,
+          type: 'farm-plot',
+          properties: { index: i, column: col, row: r },
+        });
+      }
+      soil.castShadow = false;
+      for (const d of [-0.45, 0, 0.45]) {
+        const f = new THREE.Mesh(this.box(1.6, 0.06, 0.2), soil.material);
+        f.position.set(0, 0.09, d);
+        soil.add(f);
+      }
+      const plants = [
+        [-0.42, -0.42],
+        [0.42, -0.42],
+        [-0.42, 0.42],
+        [0.42, 0.42],
+      ].map(([dx, dz], k) => {
+        const m = new THREE.Mesh(young.lettuce, cropMat);
+        m.position.set(x + dx, 0.18, z + dz);
+        m.rotation.y = k * 1.7 + i;
+        m.visible = false;
+        m.castShadow = true;
+        this.scene.add(m);
+        return m;
+      });
+      const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), dropMark);
+      mark.visible = false;
+      this.scene.add(mark);
+      const pObj = { id: `plot-${i}`, i, x, z, soil, plants, mark };
+      plots.push(pObj);
+
+      this.usable(
+        x,
+        z,
+        1,
+        () => {
+          const lang = this.store.state.settings?.language;
+          const s = this.store.state.plots[i];
+          if (i >= this.store.state.open) {
+            const c = PLOT_COST[(this.store.state.open - 9) / 3];
+            return tr(lang, `افتح 3 أحواض (${c} ذهبية)`, `Unlock 3 Plots (${c}G)`);
+          }
+          if (!s.c) return tr(lang, 'ازرع', 'Plant');
+          if (isRipe(s)) return `${tr(lang, 'احصد', 'Harvest')} ${tItem(lang, s.c)}`;
+          return s.w
+            ? `${tItem(lang, s.c)} ${tr(lang, 'ينمو', 'growing')} ${timeLeft(s)}`
+            : `${tr(lang, 'اسق', 'Water')} ${tItem(lang, s.c)}`;
+        },
+        () => {
+          const s = this.store.state.plots[i];
+          if (i >= this.store.state.open) {
+            this.store.unlockPlots();
+          } else if (!s.c) {
+            this.openModal({ view: 'seed', arg: i });
+          } else if (isRipe(s)) {
+            const res = this.store.harvestPlot(i);
+            if (res) this.spawnBurstFn(pObj, 'herb');
+          } else if (!s.w) {
+            if (this.store.waterPlot(i)) this.spawnBurstFn(pObj, 'water');
+          } else {
+            this.store.say('ينمو… ' + timeLeft(s));
+          }
+        },
+        soil
+      );
+    });
+
+    return { plots, isRipe, soilDry, soilWet, soilLocked, young, ripe, dropMark, ripeMark };
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -3313,183 +3516,8 @@ export class IslandEngine {
 
     const { WELL, ripple, ring, bucket, rope } = this.buildWell();
 
-    // Plots (9 -> 24)
-    const soilDry = new THREE.MeshStandardMaterial({ color: 0x8d6238, roughness: 1 });
-    const soilWet = new THREE.MeshStandardMaterial({ color: 0x4f321d, roughness: 0.8 });
-    const soilLocked = new THREE.MeshStandardMaterial({ color: 0x6f9446, roughness: 1 });
-    const leaves = (
-      n: number,
-      len: number,
-      wide: number,
-      rise: number,
-      droop: number,
-      c: [number, number]
-    ): MergePart[] =>
-      Array.from({ length: n }, (_, i) => [
-        blade(len, wide, rise, droop, (i * Math.PI * 2) / n + 0.3),
-        i % 2 ? c[0] : c[1],
-        0,
-        0.02,
-        0,
-      ]);
-    const stalks = (c: number, head: number): MergePart[] => {
-      const p: MergePart[] = [];
-      for (let i = 0; i < 7; i++) {
-        const a = i * 2.4;
-        const r = i ? 0.17 : 0;
-        const x = Math.cos(a) * r;
-        const z = Math.sin(a) * r;
-        p.push(
-          [cyl(0.014, 0.022, 0.75, 4), c, x, 0.38, z],
-          [cone(0.055, 0.24, 5), head, x, 0.84, z]
-        );
-      }
-      return p;
-    };
-    const young: Record<CropId, THREE.BufferGeometry> = {
-      lettuce: merge(leaves(5, 0.2, 0.08, 0.18, 0.05, [0x7fc24e, 0x9bd65f])),
-      carrot: merge(leaves(6, 0.2, 0.035, 0.3, 0.06, [0x4f9a35, 0x6cb445])),
-      wheat: merge(stalks(0x5aa83e, 0x7fc24e)),
-      tomato: merge([
-        [cyl(0.025, 0.035, 0.5, 5), 0x3f8636, 0, 0.25],
-        [blob(0.22), 0x4f9a35, 0, 0.45],
-      ]),
-    };
-    const ripe: Record<CropId, THREE.BufferGeometry> = {
-      lettuce: merge([
-        ...leaves(8, 0.36, 0.17, 0.22, 0.12, [0x7fc24e, 0x9bd65f]),
-        ...leaves(5, 0.2, 0.11, 0.3, 0.03, [0xb5e676, 0xcdf08e]),
-        [blob(0.15), 0xcdf08e, 0, 0.17],
-      ]),
-      carrot: merge([
-        ...leaves(9, 0.36, 0.045, 0.65, 0.2, [0x4f9a35, 0x6cb445]),
-        [cone(0.13, 0.26, 8), 0xf08a28, 0, 0.08, 0, Math.PI, 0],
-        [cyl(0.125, 0.12, 0.07, 8), 0xf08a28, 0, 0.23],
-      ]),
-      wheat: merge(stalks(0xcfa93a, 0xf0d25a)),
-      tomato: merge([
-        [cyl(0.03, 0.045, 0.85, 5), 0x8a6038, 0, 0.42],
-        [blob(0.3), 0x3f8636, 0, 0.52],
-        [blob(0.22), 0x55a845, 0.1, 0.8],
-        [ico(0.11), 0xe0372b, 0.26, 0.5, 0.14],
-        [ico(0.1), 0xe0372b, -0.2, 0.64, 0.2],
-        [ico(0.1), 0xf0502f, 0.12, 0.9, 0.14],
-        [ico(0.09), 0xe0372b, 0.08, 0.4, 0.3],
-      ]),
-    };
-    const cropMat = lowMat();
-    cropMat.side = THREE.DoubleSide;
-    const dropMark = new THREE.MeshBasicMaterial({ color: 0x58c8ff });
-    const ripeMark = new THREE.MeshBasicMaterial({ color: 0xffe14a });
-
-    this.spawnBurstFn = (p, kind) => {
-      for (let i = 0; i < 10; i++) {
-        const m = new THREE.Mesh(chipGeo, chipMats[kind]);
-        m.position.set(p.x + (rand() - 0.5), 0.8, p.z + (rand() - 0.5));
-        scene.add(m);
-        this.chips.push({
-          id: makeId('chip'),
-          m,
-          v: new THREE.Vector3(rand() - 0.5, rand() * 0.6, rand() - 0.5).multiplyScalar(0.006),
-          life: 600,
-        });
-      }
-    };
-
-    const plots: {
-      id: string;
-      i: number;
-      x: number;
-      z: number;
-      soil: THREE.Mesh;
-      plants: THREE.Mesh[];
-      mark: THREE.Mesh;
-    }[] = [];
-    const SPOTS: [number, number][] = [];
-    for (const col of [3, 4, 5]) for (const r of [0, 1, 2]) SPOTS.push([col, r]);
-    for (const col of [2, 1, 0]) for (const r of [0, 1, 2]) SPOTS.push([col, r]);
-    for (let col = 5; col >= 0; col--) SPOTS.push([col, 3]);
-
-    const isRipe = (s: { c: CropId | null; g: number }) =>
-      Boolean(s.c && s.g >= CROPS[s.c].min * 60);
-    const timeLeft = (s: { c: CropId | null; g: number }) => {
-      if (!s.c) return '0:00';
-      const t = Math.ceil(CROPS[s.c].min * 60 - s.g);
-      return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-    };
-
-    SPOTS.forEach(([col, r], i) => {
-      const x = FARM.x - 12.4 + col * 2.1;
-      const z = FARM.z + 1 + r * 2.1;
-      const soil = add(box(1.8, 0.14, 1.8), x, z, { y: 0.05, mat: soilLocked });
-      if (import.meta.env.DEV) {
-        registerRuntimePlacement(soil, {
-          id: `plot-${i}`,
-          type: 'farm-plot',
-          properties: { index: i, column: col, row: r },
-        });
-      }
-      soil.castShadow = false;
-      for (const d of [-0.45, 0, 0.45]) {
-        const f = new THREE.Mesh(box(1.6, 0.06, 0.2), soil.material);
-        f.position.set(0, 0.09, d);
-        soil.add(f);
-      }
-      const plants = [
-        [-0.42, -0.42],
-        [0.42, -0.42],
-        [-0.42, 0.42],
-        [0.42, 0.42],
-      ].map(([dx, dz], k) => {
-        const m = new THREE.Mesh(young.lettuce, cropMat);
-        m.position.set(x + dx, 0.18, z + dz);
-        m.rotation.y = k * 1.7 + i;
-        m.visible = false;
-        m.castShadow = true;
-        scene.add(m);
-        return m;
-      });
-      const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), dropMark);
-      mark.visible = false;
-      scene.add(mark);
-      const pObj = { id: `plot-${i}`, i, x, z, soil, plants, mark };
-      plots.push(pObj);
-
-      usable(
-        x,
-        z,
-        1,
-        () => {
-          const lang = this.store.state.settings?.language;
-          const s = this.store.state.plots[i];
-          if (i >= this.store.state.open) {
-            const c = PLOT_COST[(this.store.state.open - 9) / 3];
-            return tr(lang, `افتح 3 أحواض (${c} ذهبية)`, `Unlock 3 Plots (${c}G)`);
-          }
-          if (!s.c) return tr(lang, 'ازرع', 'Plant');
-          if (isRipe(s)) return `${tr(lang, 'احصد', 'Harvest')} ${tItem(lang, s.c)}`;
-          return s.w
-            ? `${tItem(lang, s.c)} ${tr(lang, 'ينمو', 'growing')} ${timeLeft(s)}`
-            : `${tr(lang, 'اسق', 'Water')} ${tItem(lang, s.c)}`;
-        },
-        () => {
-          const s = this.store.state.plots[i];
-          if (i >= this.store.state.open) {
-            this.store.unlockPlots();
-          } else if (!s.c) {
-            this.openModal({ view: 'seed', arg: i });
-          } else if (isRipe(s)) {
-            const res = this.store.harvestPlot(i);
-            if (res) this.spawnBurstFn(pObj, 'herb');
-          } else if (!s.w) {
-            if (this.store.waterPlot(i)) this.spawnBurstFn(pObj, 'water');
-          } else {
-            this.store.say('ينمو… ' + timeLeft(s));
-          }
-        },
-        soil
-      );
-    });
+    const { plots, isRipe, soilDry, soilWet, soilLocked, young, ripe, dropMark, ripeMark } =
+      this.buildPlots(chipGeo, chipMats);
 
     // Market stall
     {
