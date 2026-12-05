@@ -292,3 +292,109 @@ export function downloadIslandRuntimeManifest(manifest: unknown): void {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+import { BEACH, FARM, NPCS, ROOM, TREE_TYPES, VOLCANO } from './data';
+import type { NodeObj, TreeObj, WolfEntity } from './engineEntities';
+import { zoneAt } from '../world/islandGeography';
+import type { NpcId } from './types';
+
+/** Landmark/npc/spawn anchor positions derived from the data layer. */
+export function getRuntimeManifestAnchors(): RuntimeAnchor[] {
+  return [
+    { id: 'beach_spawn', type: 'spawn', x: BEACH.x, z: BEACH.z },
+    { id: 'elder', type: 'npc', x: NPCS.elder.x, z: NPCS.elder.z },
+    { id: 'farm', type: 'landmark', x: FARM.x, z: FARM.z },
+    { id: 'house', type: 'building', x: FARM.x - 4, z: FARM.z - 7 },
+    { id: 'house_door', type: 'entrance', x: FARM.x - 4, z: FARM.z - 7 + 4.3 },
+    { id: 'room', type: 'interior_anchor', x: ROOM.x, z: ROOM.z },
+    { id: 'room_door', type: 'interior_entrance', x: ROOM.x + 1, z: ROOM.z + 3.2 },
+    { id: 'well', type: 'landmark', x: FARM.x + 6, z: FARM.z + 2 },
+    { id: 'farm_gate', type: 'entrance', x: FARM.x + 1, z: FARM.z + 15 },
+    { id: 'salem', type: 'npc', x: NPCS.salem.x, z: NPCS.salem.z },
+    { id: 'arthur', type: 'npc', x: NPCS.arthur.x, z: NPCS.arthur.z },
+    { id: 'volcano', type: 'landmark', x: VOLCANO.x, z: VOLCANO.z },
+  ];
+}
+
+export interface ManifestEntitySources {
+  trees: readonly TreeObj[];
+  nodes: readonly NodeObj[];
+  wolves: readonly WolfEntity[];
+  npcs: readonly { id: NpcId; rig: { position: THREE.Vector3; rotation: THREE.Euler; scale: THREE.Vector3 } }[];
+  lavaPools: readonly { id: string; x: number; z: number; r: number }[];
+}
+
+/** Serializes the live entity collections into stable manifest records. */
+export function collectRuntimeManifestEntities(
+  sources: ManifestEntitySources
+): RuntimeEntity[] {
+  const classify = (x: number, z: number) => zoneAt(x, z);
+  const vector = (v: THREE.Vector3) => ({ x: v.x, y: v.y, z: v.z });
+  const euler = (v: THREE.Euler) => ({ x: v.x, y: v.y, z: v.z });
+  const scale = (v: THREE.Vector3) => ({ x: v.x, y: v.y, z: v.z });
+  const trees = sources.trees.map((tree) => ({
+    id: tree.id,
+    type: 'tree',
+    position: { x: tree.g.position.x, y: tree.g.position.y, z: tree.g.position.z },
+    rotation: euler(tree.g.rotation),
+    scale: scale(tree.g.scale),
+    region: classify(tree.x, tree.z),
+    properties: {
+      treeType: tree.type,
+      resource: TREE_TYPES[tree.type].woodItem,
+      tier: TREE_TYPES[tree.type].tier,
+      requiredLevel: TREE_TYPES[tree.type].requiredLevel,
+      hp: TREE_TYPES[tree.type].hp,
+      currentHp: tree.hp,
+      radius: tree.r,
+      depleted: Boolean(tree.down),
+    },
+  }));
+  const resources = sources.nodes.map((node) => ({
+    id: node.id,
+    type: node.kind === 'herb' ? 'herb' : 'resource-node',
+    position: { x: node.m.position.x, y: node.m.position.y, z: node.m.position.z },
+    rotation: euler(node.m.rotation),
+    scale: scale(node.m.scale),
+    region: classify(node.x, node.z),
+    properties: {
+      nodeKind: node.kind,
+      resource: node.res,
+      hp: node.hp,
+      radius: node.r,
+      depleted: Boolean(node.down),
+    },
+  }));
+  const enemies = sources.wolves.map((enemy) => ({
+    id: enemy.id,
+    type: 'enemy',
+    position: { x: enemy.home.x, y: 0, z: enemy.home.z },
+    runtimePosition: vector(enemy.m.position),
+    rotation: euler(enemy.m.rotation),
+    scale: scale(enemy.m.scale),
+    region: classify(enemy.home.x, enemy.home.z),
+    properties: {
+      enemyKind: enemy.kind,
+      level: enemy.level,
+      maxHp: enemy.maxHp,
+      currentHp: enemy.hp,
+      homePositionIsPlacement: true,
+    },
+  }));
+  const npcs = sources.npcs.map(({ id, rig }) => ({
+    id: `npc:${id}`,
+    type: 'npc',
+    position: vector(rig.position),
+    rotation: euler(rig.rotation),
+    scale: scale(rig.scale),
+    region: classify(rig.position.x, rig.position.z),
+  }));
+  const lava = sources.lavaPools.map((pool) => ({
+    id: pool.id,
+    type: 'lava-pool',
+    position: { x: pool.x, y: 0, z: pool.z },
+    region: classify(pool.x, pool.z),
+    properties: { radius: pool.r },
+  }));
+  return [...trees, ...resources, ...enemies, ...npcs, ...lava];
+}
