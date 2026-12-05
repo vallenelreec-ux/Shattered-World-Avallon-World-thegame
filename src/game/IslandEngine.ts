@@ -3344,6 +3344,47 @@ export class IslandEngine {
   }
 
 
+  private buildBaseMinimap(
+    house: { x: number; z: number; mesh: THREE.Mesh }
+  ): { baseMap: HTMLCanvasElement; toMap: (v: number) => number } {
+    const baseMap = document.createElement('canvas');
+    baseMap.width = baseMap.height = 208;
+    const toMap = (v: number) => 104 + v * 1.55;
+    {
+      const g = baseMap.getContext('2d');
+      if (g) {
+        const tint: Record<string, string> = {
+          forest: '#4f8f3a',
+          plains: '#b9bf55',
+          farm: '#8fbf6a',
+          volcano: '#6a5550',
+        };
+        for (let x = -66; x < 66; x += 1.5) {
+          for (let z = -66; z < 66; z += 1.5) {
+            if (this.insideIsland(x, z, 0)) {
+              g.fillStyle = this.isSand(x, z)
+                ? '#e4cf94'
+                : tint[this.regionOf(x, z)];
+              g.fillRect(toMap(x), toMap(z), 3, 3);
+            }
+          }
+        }
+        g.fillStyle = '#ff6a14';
+        g.beginPath();
+        g.arc(toMap(VOLCANO.x), toMap(VOLCANO.z), 9, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#a63f32';
+        g.fillRect(toMap(house.x) - 8, toMap(house.z) - 6, 16, 12);
+        g.strokeStyle = '#5a3b27';
+        g.lineWidth = 2;
+        g.strokeRect(toMap(FARM.x - 15), toMap(FARM.z - 15), 46, 46);
+      }
+    }
+
+    return { baseMap, toMap };
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -3687,40 +3728,7 @@ export class IslandEngine {
 
     this.setupResizeObserver();
 
-    // Base minimap offscreen canvas
-    const baseMap = document.createElement('canvas');
-    baseMap.width = baseMap.height = 208;
-    const toMap = (v: number) => 104 + v * 1.55;
-    {
-      const g = baseMap.getContext('2d');
-      if (g) {
-        const tint: Record<string, string> = {
-          forest: '#4f8f3a',
-          plains: '#b9bf55',
-          farm: '#8fbf6a',
-          volcano: '#6a5550',
-        };
-        for (let x = -66; x < 66; x += 1.5) {
-          for (let z = -66; z < 66; z += 1.5) {
-            if (this.insideIsland(x, z, 0)) {
-              g.fillStyle = this.isSand(x, z)
-                ? '#e4cf94'
-                : tint[this.regionOf(x, z)];
-              g.fillRect(toMap(x), toMap(z), 3, 3);
-            }
-          }
-        }
-        g.fillStyle = '#ff6a14';
-        g.beginPath();
-        g.arc(toMap(VOLCANO.x), toMap(VOLCANO.z), 9, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#a63f32';
-        g.fillRect(toMap(house.x) - 8, toMap(house.z) - 6, 16, 12);
-        g.strokeStyle = '#5a3b27';
-        g.lineWidth = 2;
-        g.strokeRect(toMap(FARM.x - 15), toMap(FARM.z - 15), 46, 46);
-      }
-    }
+    const { baseMap, toMap } = this.buildBaseMinimap(house);
 
     const damageWolf = (
       o: WolfEntity,
