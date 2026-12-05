@@ -132,3 +132,74 @@ export function clampAimPoint(
     z: origin.z + dz * scale,
   };
 }
+
+import { ENEMY_STATS, type EnemyKind } from '../gameplay/enemies/stats';
+
+/** Minimal structural view of an enemy the engine feeds to the helpers. */
+export interface EnemyTargetSource {
+  id: string;
+  kind: EnemyKind;
+  level: number;
+  baseDmg: number;
+  heavyDmg: number;
+  hp: number;
+  maxHp: number;
+  angry: boolean;
+  dead: number;
+  m: { position: { x: number; y: number; z: number } };
+}
+
+/**
+ * Nearest living enemy within `max` world units (3D distance, matching
+ * Vector3.distanceTo ordering).
+ */
+export function nearestEnemy(
+  wolves: readonly EnemyTargetSource[],
+  to: { x: number; y: number; z: number },
+  max: number
+): EnemyTargetSource | undefined {
+  let best: EnemyTargetSource | undefined;
+  let bestD = Infinity;
+  for (const o of wolves) {
+    if (o.dead) continue;
+    const dx = o.m.position.x - to.x;
+    const dy = o.m.position.y - to.y;
+    const dz = o.m.position.z - to.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < max && d < bestD) {
+      best = o;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** Builds the priority-agnostic candidate snapshot the engine locks onto. */
+export function buildTargetCandidates(
+  wolves: readonly EnemyTargetSource[],
+  heroPos: { x: number; z: number }
+): TargetCandidate[] {
+  return wolves
+    .filter((o) => !o.dead)
+    .map((o) => {
+      const stat = ENEMY_STATS[o.kind];
+      return {
+        id: o.id,
+        x: o.m.position.x,
+        z: o.m.position.z,
+        hp: o.hp,
+        maxHp: o.maxHp,
+        level: o.level,
+        threat:
+          o.baseDmg +
+          o.heavyDmg * 0.5 +
+          o.level * 2 +
+          (stat.isBoss ? 500 : o.kind === 'golem' ? 120 : 0) +
+          (o.angry ? 40 : 0),
+        distance: Math.hypot(
+          o.m.position.x - heroPos.x,
+          o.m.position.z - heroPos.z
+        ),
+      };
+    });
+}

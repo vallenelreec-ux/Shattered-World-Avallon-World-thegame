@@ -57,6 +57,8 @@ import {
 import type { GameStore } from './store';
 import {
   TargetLock,
+  buildTargetCandidates,
+  nearestEnemy,
   type TargetCandidate,
   type TargetPriority,
 } from './targeting';
@@ -1575,37 +1577,13 @@ export class IslandEngine {
   }
 
   private nearestWolf(max: number): WolfEntity | undefined {
-    return this.wolves
-      .filter((o) => !o.dead)
-      .map((o) => ({ o, d: o.m.position.distanceTo(this.hero.position) }))
-      .filter((e) => e.d < max)
-      .sort((a, b) => a.d - b.d)[0]?.o;
+    return nearestEnemy(this.wolves, this.hero.position, max) as
+      | WolfEntity
+      | undefined;
   }
 
   private targetCandidates(): TargetCandidate[] {
-    return this.wolves
-      .filter((o) => !o.dead)
-      .map((o) => {
-        const stat = ENEMY_STATS[o.kind];
-        return {
-          id: o.id,
-          x: o.m.position.x,
-          z: o.m.position.z,
-          hp: o.hp,
-          maxHp: o.maxHp,
-          level: o.level,
-          threat:
-            o.baseDmg +
-            o.heavyDmg * 0.5 +
-            o.level * 2 +
-            (stat.isBoss ? 500 : o.kind === 'golem' ? 120 : 0) +
-            (o.angry ? 40 : 0),
-          distance: Math.hypot(
-            o.m.position.x - this.hero.position.x,
-            o.m.position.z - this.hero.position.z
-          ),
-        };
-      });
+    return buildTargetCandidates(this.wolves, this.hero.position);
   }
 
   private getLockedTarget(): WolfEntity | null {
