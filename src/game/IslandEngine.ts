@@ -1829,6 +1829,182 @@ export class IslandEngine {
     return null;
   }
 
+  private buildVolcano(
+    burnt: THREE.BufferGeometry,
+    addTree: (
+      geo: THREE.BufferGeometry,
+      p: { x: number; z: number } | null,
+      type: TreeTypeId
+    ) => void,
+    addRock: (
+      geo: THREE.BufferGeometry,
+      p: { x: number; z: number },
+      s: number,
+      res: 'ore' | 'stone'
+    ) => void
+  ): {
+    mat: THREE.MeshStandardMaterial;
+    hot: THREE.MeshBasicMaterial;
+    smoke: THREE.Mesh[];
+  } {
+    const mountain = (() => {
+      const prof = [
+        [14, 0],
+        [11, 2.2],
+        [8, 5],
+        [6, 8],
+        [4.4, 10.5],
+        [3.3, 11.3],
+        [2.4, 10.2],
+      ];
+      const N = 22;
+      const R = prof.map(([r, y], k) =>
+        Array.from({ length: N }, (_, i) => {
+          const a = (i / N) * Math.PI * 2;
+          const j = 1 + (k && k < 6 ? (this.rand() - 0.5) * 0.2 : 0);
+          return [
+            Math.cos(a) * r * j,
+            y + (k && k < 6 ? (this.rand() - 0.5) * 0.6 : 0),
+            Math.sin(a) * r * j,
+          ];
+        })
+      );
+      const pos: number[] = [];
+      const col: number[] = [];
+      const lava: number[] = [];
+      for (let k = 0; k < R.length - 1; k++) {
+        for (let i = 0; i < N; i++) {
+          const n = (i + 1) % N;
+          const a = R[k][i];
+          const b = R[k][n];
+          const c = R[k + 1][n];
+          const d = R[k + 1][i];
+          for (const t of [
+            [a, c, b],
+            [a, d, c],
+          ]) {
+            const color = new THREE.Color(
+              k > 3 ? 0x2e2523 : k % 2 ? 0x55443e : 0x4a3c38
+            ).multiplyScalar(0.9 + this.rand() * 0.2);
+            for (const p of t) {
+              pos.push(...p);
+              col.push(color.r, color.g, color.b);
+            }
+          }
+        }
+      }
+      for (const i of [2, 7, 13, 18]) {
+        for (let k = 1; k < 5; k++) {
+          const lift = (p: number[]) => [p[0] * 1.025, p[1] + 0.08, p[2] * 1.025];
+          const a = lift(R[k][i]);
+          const b = lift(R[k + 1][i]);
+          const c = lift(R[k][(i + 1) % N]);
+          const m = a.map((v, j) => v + (c[j] - v) * 0.4);
+          const n = b.map(
+            (v, j) => v + (lift(R[k + 1][(i + 1) % N])[j] - v) * 0.4
+          );
+          lava.push(...a, ...n, ...m, ...a, ...b, ...n);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      const group = new THREE.Group();
+      group.position.set(VOLCANO.x, 0, VOLCANO.z);
+      this.scene.add(group);
+      const mat = this.lowMat();
+      mat.transparent = true;
+      mat.side = THREE.DoubleSide;
+      const body = new THREE.Mesh(g, mat);
+      body.castShadow = true;
+      group.add(body);
+      const hot = new THREE.MeshBasicMaterial({
+        color: 0xff6a14,
+        side: THREE.DoubleSide,
+        transparent: true,
+      });
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(lava, 3));
+      group.add(new THREE.Mesh(lg, hot));
+      const top = new THREE.Mesh(new THREE.CircleGeometry(2.9, 18), hot);
+      top.rotation.x = -Math.PI / 2;
+      top.position.y = 10.5;
+      group.add(top);
+      const glow = new THREE.PointLight(0xff5a14, 2.2, 24);
+      glow.position.y = 13;
+      group.add(glow);
+      const smoke = Array.from({ length: 9 }, () => {
+        const m = new THREE.Mesh(
+          this.ico(1),
+          new THREE.MeshBasicMaterial({
+            color: 0x6b6466,
+            transparent: true,
+            depthWrite: false,
+          })
+        );
+        group.add(m);
+        return m;
+      });
+      this.block(VOLCANO.x, VOLCANO.z, 13.4);
+      return { mat, hot, smoke };
+    })();
+
+    const poolsMat = new THREE.MeshBasicMaterial({ color: 0xff6a14 });
+    for (let i = 0; i < 9; i++) {
+      const p = this.place(
+        3.5,
+        5,
+        (x, z) => this.regionOf(x, z) === 'volcano' && this.free(x, z)
+      );
+      if (!p) continue;
+      const r = 0.8 + this.rand() * 1.1;
+      const rim = this.add(new THREE.CircleGeometry(r * 1.3, 9), p.x, p.z, {
+        y: 0.02,
+        mat: new THREE.MeshStandardMaterial({ color: 0x231c1b }),
+      });
+      rim.rotation.x = -Math.PI / 2;
+      const hot = this.add(new THREE.CircleGeometry(r, 9), p.x, p.z, {
+        y: 0.04,
+        mat: poolsMat,
+      });
+      hot.rotation.x = -Math.PI / 2;
+      hot.castShadow = false;
+      this.lavaPools.push({ id: makeId('lava'), x: p.x, z: p.z, r });
+      this.block(p.x, p.z, r);
+    }
+
+    const ores = [0xd9843b, 0x62d6e8, 0xe8c84a, 0xb06be0].map((c) =>
+      this.merge([
+        [new THREE.DodecahedronGeometry(0.8, 0), 0x4f4a4c, 0, 0.35],
+        [new THREE.DodecahedronGeometry(0.45, 0), 0x423e40, 0.65, 0.2, 0.3],
+        [this.cone(0.22, 0.8, 4), c, -0.2, 1.05, 0.1, 0, 0.4],
+        [this.cone(0.17, 0.6, 4), c, 0.28, 0.95, -0.2, -0.4, -0.3],
+        [this.ico(0.18), c, 0.3, 0.45, 0.62],
+      ])
+    );
+    for (let i = 0; i < 46; i++) {
+      const p = this.place(
+        2.3,
+        3,
+        (x, z) => this.regionOf(x, z) === 'volcano' && this.free(x, z)
+      );
+      if (!p) continue;
+      addRock(ores[i % 4], p, 0.7 + this.rand() * 0.6, 'ore');
+    }
+    // Charred trees are tier 4, so they only spawn on the second island.
+    for (let i = 0; i < 45; i++) {
+      addTree(
+        burnt,
+        this.place(2.6, 4, (x, z) => this.regionOf(x, z) === 'volcano' && this.free(x, z)),
+        'burnt'
+      );
+    }
+
+    return mountain;
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -2016,160 +2192,7 @@ export class IslandEngine {
       this.solids.push(n);
     };
 
-    // Volcano
-    const mountain = (() => {
-      const prof = [
-        [14, 0],
-        [11, 2.2],
-        [8, 5],
-        [6, 8],
-        [4.4, 10.5],
-        [3.3, 11.3],
-        [2.4, 10.2],
-      ];
-      const N = 22;
-      const R = prof.map(([r, y], k) =>
-        Array.from({ length: N }, (_, i) => {
-          const a = (i / N) * Math.PI * 2;
-          const j = 1 + (k && k < 6 ? (rand() - 0.5) * 0.2 : 0);
-          return [
-            Math.cos(a) * r * j,
-            y + (k && k < 6 ? (rand() - 0.5) * 0.6 : 0),
-            Math.sin(a) * r * j,
-          ];
-        })
-      );
-      const pos: number[] = [];
-      const col: number[] = [];
-      const lava: number[] = [];
-      for (let k = 0; k < R.length - 1; k++) {
-        for (let i = 0; i < N; i++) {
-          const n = (i + 1) % N;
-          const a = R[k][i];
-          const b = R[k][n];
-          const c = R[k + 1][n];
-          const d = R[k + 1][i];
-          for (const t of [
-            [a, c, b],
-            [a, d, c],
-          ]) {
-            const color = new THREE.Color(
-              k > 3 ? 0x2e2523 : k % 2 ? 0x55443e : 0x4a3c38
-            ).multiplyScalar(0.9 + rand() * 0.2);
-            for (const p of t) {
-              pos.push(...p);
-              col.push(color.r, color.g, color.b);
-            }
-          }
-        }
-      }
-      for (const i of [2, 7, 13, 18]) {
-        for (let k = 1; k < 5; k++) {
-          const lift = (p: number[]) => [p[0] * 1.025, p[1] + 0.08, p[2] * 1.025];
-          const a = lift(R[k][i]);
-          const b = lift(R[k + 1][i]);
-          const c = lift(R[k][(i + 1) % N]);
-          const m = a.map((v, j) => v + (c[j] - v) * 0.4);
-          const n = b.map(
-            (v, j) => v + (lift(R[k + 1][(i + 1) % N])[j] - v) * 0.4
-          );
-          lava.push(...a, ...n, ...m, ...a, ...b, ...n);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      g.computeVertexNormals();
-      const group = new THREE.Group();
-      group.position.set(VOLCANO.x, 0, VOLCANO.z);
-      scene.add(group);
-      const mat = lowMat();
-      mat.transparent = true;
-      mat.side = THREE.DoubleSide;
-      const body = new THREE.Mesh(g, mat);
-      body.castShadow = true;
-      group.add(body);
-      const hot = new THREE.MeshBasicMaterial({
-        color: 0xff6a14,
-        side: THREE.DoubleSide,
-        transparent: true,
-      });
-      const lg = new THREE.BufferGeometry();
-      lg.setAttribute('position', new THREE.Float32BufferAttribute(lava, 3));
-      group.add(new THREE.Mesh(lg, hot));
-      const top = new THREE.Mesh(new THREE.CircleGeometry(2.9, 18), hot);
-      top.rotation.x = -Math.PI / 2;
-      top.position.y = 10.5;
-      group.add(top);
-      const glow = new THREE.PointLight(0xff5a14, 2.2, 24);
-      glow.position.y = 13;
-      group.add(glow);
-      const smoke = Array.from({ length: 9 }, () => {
-        const m = new THREE.Mesh(
-          ico(1),
-          new THREE.MeshBasicMaterial({
-            color: 0x6b6466,
-            transparent: true,
-            depthWrite: false,
-          })
-        );
-        group.add(m);
-        return m;
-      });
-      block(VOLCANO.x, VOLCANO.z, 13.4);
-      return { mat, hot, smoke };
-    })();
-
-    const poolsMat = new THREE.MeshBasicMaterial({ color: 0xff6a14 });
-    for (let i = 0; i < 9; i++) {
-      const p = place(
-        3.5,
-        5,
-        (x, z) => this.regionOf(x, z) === 'volcano' && free(x, z)
-      );
-      if (!p) continue;
-      const r = 0.8 + rand() * 1.1;
-      const rim = add(new THREE.CircleGeometry(r * 1.3, 9), p.x, p.z, {
-        y: 0.02,
-        mat: new THREE.MeshStandardMaterial({ color: 0x231c1b }),
-      });
-      rim.rotation.x = -Math.PI / 2;
-      const hot = add(new THREE.CircleGeometry(r, 9), p.x, p.z, {
-        y: 0.04,
-        mat: poolsMat,
-      });
-      hot.rotation.x = -Math.PI / 2;
-      hot.castShadow = false;
-      this.lavaPools.push({ id: makeId('lava'), x: p.x, z: p.z, r });
-      block(p.x, p.z, r);
-    }
-
-    const ores = [0xd9843b, 0x62d6e8, 0xe8c84a, 0xb06be0].map((c) =>
-      merge([
-        [new THREE.DodecahedronGeometry(0.8, 0), 0x4f4a4c, 0, 0.35],
-        [new THREE.DodecahedronGeometry(0.45, 0), 0x423e40, 0.65, 0.2, 0.3],
-        [cone(0.22, 0.8, 4), c, -0.2, 1.05, 0.1, 0, 0.4],
-        [cone(0.17, 0.6, 4), c, 0.28, 0.95, -0.2, -0.4, -0.3],
-        [ico(0.18), c, 0.3, 0.45, 0.62],
-      ])
-    );
-    for (let i = 0; i < 46; i++) {
-      const p = place(
-        2.3,
-        3,
-        (x, z) => this.regionOf(x, z) === 'volcano' && free(x, z)
-      );
-      if (!p) continue;
-      addRock(ores[i % 4], p, 0.7 + rand() * 0.6, 'ore');
-    }
-    // Charred trees are tier 4, so they only spawn on the second island.
-    for (let i = 0; i < 45; i++) {
-      addTree(
-        burnt,
-        place(2.6, 4, (x, z) => this.regionOf(x, z) === 'volcano' && free(x, z)),
-        'burnt'
-      );
-    }
+    const mountain = this.buildVolcano(burnt, addTree, addRock);
 
     // Farm & House
     const wallMat = lowMat();
