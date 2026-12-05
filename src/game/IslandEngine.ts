@@ -2464,6 +2464,61 @@ export class IslandEngine {
   }
 
 
+  private buildHerbs(swayMat: () => THREE.MeshStandardMaterial): void {
+    // Healing herbs
+    const herbParts: MergePart[] = [];
+    for (let i = 0; i < 8; i++) {
+      herbParts.push([
+        this.blade(0.62, 0.17, 0.42, 0.2, (i / 8) * Math.PI * 2),
+        i % 2 ? 0x2fd08a : 0x1fae78,
+        0,
+        0.02,
+      ]);
+    }
+    for (const [x, y, z] of [
+      [0, 0.72, 0],
+      [0.17, 0.55, 0.1],
+      [-0.15, 0.58, -0.08],
+      [0.02, 0.5, -0.19],
+    ]) {
+      herbParts.push(
+        [this.cyl(0.015, 0.02, y, 4), 0x2a8a5a, x * 0.6, y / 2, z * 0.6],
+        [this.ico(0.09), 0xfff6a8, x, y, z]
+      );
+    }
+    const herbGeo = this.merge(herbParts);
+    for (let i = 0; i < 80; i++) {
+      const p = this.place(
+        1.6,
+        4,
+        (x, z) => this.free(x, z) && this.regionOf(x, z) !== 'volcano' && !this.inYard(x, z)
+      );
+      if (!p) continue;
+      const m = this.add(herbGeo, p.x, p.z, {
+        ry: this.rand() * 6,
+        s: 0.9 + this.rand() * 0.3,
+        mat: swayMat(),
+      });
+      m.castShadow = false;
+      const n: NodeObj = {
+        id: makeId('node'),
+        kind: 'herb',
+        res: 'herb',
+        x: p.x,
+        z: p.z,
+        r: 0.3,
+        m,
+        hp: 1,
+        down: 0,
+        shake: 0,
+        s: m.scale.x,
+      };
+      m.userData.node = n;
+      this.nodes.push(n);
+    }
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -2660,57 +2715,7 @@ export class IslandEngine {
 
     const { wind, swayMat } = this.buildRocksAndGrass(addRock);
 
-    // Healing herbs
-    const herbParts: MergePart[] = [];
-    for (let i = 0; i < 8; i++) {
-      herbParts.push([
-        blade(0.62, 0.17, 0.42, 0.2, (i / 8) * Math.PI * 2),
-        i % 2 ? 0x2fd08a : 0x1fae78,
-        0,
-        0.02,
-      ]);
-    }
-    for (const [x, y, z] of [
-      [0, 0.72, 0],
-      [0.17, 0.55, 0.1],
-      [-0.15, 0.58, -0.08],
-      [0.02, 0.5, -0.19],
-    ]) {
-      herbParts.push(
-        [cyl(0.015, 0.02, y, 4), 0x2a8a5a, x * 0.6, y / 2, z * 0.6],
-        [ico(0.09), 0xfff6a8, x, y, z]
-      );
-    }
-    const herbGeo = merge(herbParts);
-    for (let i = 0; i < 80; i++) {
-      const p = place(
-        1.6,
-        4,
-        (x, z) => free(x, z) && this.regionOf(x, z) !== 'volcano' && !inYard(x, z)
-      );
-      if (!p) continue;
-      const m = add(herbGeo, p.x, p.z, {
-        ry: rand() * 6,
-        s: 0.9 + rand() * 0.3,
-        mat: swayMat(),
-      });
-      m.castShadow = false;
-      const n: NodeObj = {
-        id: makeId('node'),
-        kind: 'herb',
-        res: 'herb',
-        x: p.x,
-        z: p.z,
-        r: 0.3,
-        m,
-        hp: 1,
-        down: 0,
-        shake: 0,
-        s: m.scale.x,
-      };
-      m.userData.node = n;
-      this.nodes.push(n);
-    }
+    this.buildHerbs(swayMat);
 
     // The removed campfire used one deterministic solid ID. Reserve it so
     // later scene-entity IDs keep matching the v1 placement manifest.
