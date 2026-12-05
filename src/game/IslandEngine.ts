@@ -3322,6 +3322,28 @@ export class IslandEngine {
   }
 
 
+  private setupResizeObserver(): void {
+    const resize = () => {
+      if (this.disposed) return;
+      const w = this.container.clientWidth || window.innerWidth;
+      const h = this.container.clientHeight || window.innerHeight;
+      const a = w / Math.max(1, h);
+      const half = a < 1 ? (6 / a) * 0.9 : 6;
+      this.renderer.setSize(w, h);
+      Object.assign(this.cam, {
+        left: -half * a,
+        right: half * a,
+        top: half,
+        bottom: -half,
+      });
+      this.cam.updateProjectionMatrix();
+    };
+    this.resizeObserver = new ResizeObserver(resize);
+    this.resizeObserver.observe(this.container);
+    resize();
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -3663,25 +3685,7 @@ export class IslandEngine {
     window.addEventListener('blur', this.onBlurBound);
     document.addEventListener('visibilitychange', this.onVisibilityChangeBound);
 
-    // Resize observer
-    const resize = () => {
-      if (this.disposed) return;
-      const w = this.container.clientWidth || window.innerWidth;
-      const h = this.container.clientHeight || window.innerHeight;
-      const a = w / Math.max(1, h);
-      const half = a < 1 ? (6 / a) * 0.9 : 6;
-      this.renderer.setSize(w, h);
-      Object.assign(cam, {
-        left: -half * a,
-        right: half * a,
-        top: half,
-        bottom: -half,
-      });
-      cam.updateProjectionMatrix();
-    };
-    this.resizeObserver = new ResizeObserver(resize);
-    this.resizeObserver.observe(this.container);
-    resize();
+    this.setupResizeObserver();
 
     // Base minimap offscreen canvas
     const baseMap = document.createElement('canvas');
