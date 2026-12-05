@@ -2753,6 +2753,217 @@ export class IslandEngine {
   }
 
 
+  private buildHouseInterior(
+    house: { x: number; z: number; mesh: THREE.Mesh }
+  ): THREE.PointLight {
+    const part = (
+      parts: MergePart[],
+      x: number,
+      z: number,
+      o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
+    ) => this.add(this.merge(parts), ROOM.x + x, ROOM.z + z, o);
+    {
+      const floor: MergePart[] = [[this.box(10.4, 0.2, 8.4), 0x5c3c24, 0, -0.14, 0]];
+      for (let i = 0; i < 13; i++) {
+        floor.push([
+          this.box(0.74, 0.08, 8),
+          i % 2 ? 0x9c6b41 : 0x8f603a,
+          -4.62 + i * 0.77,
+          -0.03,
+          0,
+        ]);
+      }
+      part(floor, 0, 0).castShadow = false;
+      const walls: MergePart[] = [];
+      for (let i = 0; i < 7; i++) {
+        const y = 0.22 + i * 0.42;
+        const c = i % 2 ? 0x8a5a34 : 0x7a4e2e;
+        walls.push(
+          [this.cyl(0.22, 0.22, 10.4, 7), c, 0, y, -4.15, 0, Math.PI / 2],
+          [this.cyl(0.22, 0.22, 8.4, 7), c, -5.15, y, 0, Math.PI / 2, 0]
+        );
+      }
+      walls.push(
+        [this.cyl(0.3, 0.3, 3.2, 8), 0x5c3c24, -5.15, 1.5, -4.15],
+        [this.cyl(0.28, 0.28, 3, 8), 0x5c3c24, 5.15, 1.4, -4.15],
+        [this.cyl(0.28, 0.28, 3, 8), 0x5c3c24, -5.15, 1.4, 4.15],
+        [this.box(10.4, 0.28, 0.3), 0x5c3c24, 0, 0.1, 4.15],
+        [this.box(0.3, 0.28, 8.4), 0x5c3c24, 5.15, 0.1, 0]
+      );
+      part(walls, 0, 0);
+      part(
+        [
+          [this.box(2.2, 1.6, 0.2), 0x5a3b27, 0, 1.75, 0],
+          [this.box(1.9, 1.3, 0.24), 0x9fd8f2, 0, 1.75, 0.02],
+          [this.box(1.9, 0.4, 0.26), 0x6fae45, 0, 1.3, 0.03],
+          [this.box(0.1, 1.3, 0.3), 0x5a3b27, 0, 1.75, 0.04],
+          [this.box(1.9, 0.1, 0.3), 0x5a3b27, 0, 1.78, 0.04],
+          [this.box(2.4, 0.14, 0.45), 0x8a5a34, 0, 0.94, 0.12],
+          [this.box(0.32, 1.7, 0.14), 0xb4473a, -1.24, 1.72, 0.18],
+          [this.box(0.32, 1.7, 0.14), 0xb4473a, 1.24, 1.72, 0.18],
+        ],
+        -0.4,
+        -3.96
+      );
+      part(
+        [
+          [this.box(3, 0.04, 2.2), 0xa8453a, 0, 0.03, 0],
+          [this.box(2.5, 0.05, 1.7), 0xd9a35c, 0, 0.035, 0],
+          [this.box(1.8, 0.06, 1.1), 0x7d2d25, 0, 0.04, 0],
+          [this.box(1.5, 0.04, 0.5), 0x6d5a3a, 1, 0.03, 3.7],
+        ],
+        0,
+        0
+      ).castShadow = false;
+
+      // Bed (decorative)
+      part(
+        [
+          [this.box(1.9, 0.35, 3), 0x6d4a2c, 0, 0.3, 0],
+          [this.box(1.75, 0.25, 2.85), 0xf0e6d2, 0, 0.58, 0],
+          [this.box(1.8, 0.16, 1.8), 0x3f6fa8, 0, 0.74, 0.52],
+          [this.box(1.2, 0.2, 0.6), 0xffffff, 0, 0.8, -1.05],
+          [this.box(1.9, 1.2, 0.2), 0x5c3c24, 0, 0.7, -1.55],
+          [this.box(1.9, 0.7, 0.2), 0x5c3c24, 0, 0.45, 1.55],
+        ],
+        -3.9,
+        1.4
+      );
+      for (const z of [0.4, 1.4, 2.4]) this.block(ROOM.x - 3.9, ROOM.z + z, 0.8);
+
+      // Storage Chest
+      const chest = part(
+        [
+          [this.box(1.6, 0.75, 0.95), 0x8a5a34, 0, 0.38, 0],
+          [this.cyl(0.48, 0.48, 1.6, 10), 0x9a6a40, 0, 0.76, 0, 0, Math.PI / 2],
+          [this.box(0.14, 0.8, 1), 0x4a4a52, -0.55, 0.4, 0],
+          [this.box(0.14, 0.8, 1), 0x4a4a52, 0.55, 0.4, 0],
+          [this.box(0.26, 0.32, 0.1), 0xe8c84a, 0, 0.68, 0.52],
+        ],
+        -3.4,
+        -3.3
+      );
+      this.block(ROOM.x - 3.4, ROOM.z - 3.3, 0.85);
+      this.usable(
+        ROOM.x - 3.4,
+        ROOM.z - 3.3,
+        1.75,
+        () => tr(this.store.state.settings?.language, 'افتح الصندوق', 'Open Chest'),
+        () => this.openModal({ view: 'chest' }),
+        chest,
+        true
+      );
+
+      // Crafting Table
+      const table = part(
+        [
+          [this.box(2.2, 0.18, 1.15), 0xb07d4a, 0, 0.92, 0],
+          [this.box(0.16, 0.9, 0.16), 0x6d4a2c, -0.95, 0.45, -0.42],
+          [this.box(0.16, 0.9, 0.16), 0x6d4a2c, 0.95, 0.45, -0.42],
+          [this.box(0.16, 0.9, 0.16), 0x6d4a2c, -0.95, 0.45, 0.42],
+          [this.box(0.16, 0.9, 0.16), 0x6d4a2c, 0.95, 0.45, 0.42],
+          [this.box(1.9, 0.1, 0.9), 0x8a6038, 0, 0.35, 0],
+          [this.box(0.5, 0.18, 0.18), 0x8d9298, -0.5, 1.1, 0.1],
+          [this.box(0.09, 0.09, 0.6), 0x6d4a2c, -0.5, 1.06, 0.35],
+          [this.box(0.9, 0.04, 0.12), 0xb8bcc4, 0.4, 1.03, -0.15],
+          [this.box(0.16, 0.07, 0.25), 0x6d4a2c, 0.9, 1.04, -0.15],
+          [this.box(0.6, 0.14, 0.3), 0xd2a76b, 0.35, 1.08, 0.3],
+          [this.box(0.5, 0.5, 0.5), 0x7a5232, 0.55, 0.62, 0],
+        ],
+        1.9,
+        -3.3
+      );
+      this.block(ROOM.x + 1.45, ROOM.z - 3.3, 0.7);
+      this.block(ROOM.x + 2.35, ROOM.z - 3.3, 0.7);
+      this.usable(
+        ROOM.x + 1.9,
+        ROOM.z - 3.3,
+        1.85,
+        () => tr(this.store.state.settings?.language, 'طاولة التصنيع', 'Crafting Bench'),
+        () => this.openModal({ view: 'craft' }),
+        table,
+        true
+      );
+
+      // Cooking Oven
+      const oven = part(
+        [
+          [this.box(1.7, 1.25, 1.2), 0x8d8a86, 0, 0.62, 0],
+          [this.box(1.85, 0.16, 1.35), 0x6f6c69, 0, 1.33, 0],
+          [this.box(0.8, 0.65, 0.1), 0x1c1817, 0, 0.55, 0.6],
+          [this.cone(0.22, 0.5, 6), 0xff8a24, -0.12, 0.5, 0.64],
+          [this.cone(0.15, 0.36, 6), 0xffd23a, 0.16, 0.44, 0.66],
+          [this.box(0.55, 1.7, 0.55), 0x7a7774, 0.5, 2.2, -0.25],
+          [this.cyl(0.36, 0.28, 0.38, 10), 0x2f2f36, -0.3, 1.6, 0.1],
+          [this.cyl(0.3, 0.3, 0.05, 10), 0xc9763a, -0.3, 1.8, 0.1],
+        ],
+        3.9,
+        -3.2
+      );
+      this.block(ROOM.x + 3.9, ROOM.z - 3.2, 0.95);
+      this.usable(
+        ROOM.x + 3.9,
+        ROOM.z - 3.2,
+        1.9,
+        () => tr(this.store.state.settings?.language, 'اطبخ في الفرن', 'Use Cooking Stove'),
+        () => this.openModal({ view: 'cook' }),
+        oven,
+        true
+      );
+
+      // Shelf & Plant
+      part(
+        [
+          [this.box(0.4, 0.1, 1.8), 0x8a5a34, 0, 1.7, 0],
+          [this.cyl(0.13, 0.16, 0.3, 8), 0xc9763a, 0, 1.9, -0.55],
+          [this.cyl(0.11, 0.11, 0.4, 8), 0x4f8fb0, 0, 1.95, 0],
+          [this.ico(0.18), 0x55a845, 0, 1.93, 0.55],
+        ],
+        -4.82,
+        -1.8
+      );
+      part(
+        [
+          [this.cyl(0.28, 0.2, 0.45, 8), 0xb4633a, 0, 0.22, 0],
+          [this.blob(0.42), 0x3f9a3f, 0, 0.8, 0],
+        ],
+        4.5,
+        2.9
+      );
+      this.block(ROOM.x + 4.5, ROOM.z + 2.9, 0.4);
+    }
+
+    const ovenLight = new THREE.PointLight(0xff9a3a, 1.5, 6);
+    ovenLight.position.set(ROOM.x + 3.9, 1, ROOM.z - 2.2);
+    this.scene.add(ovenLight);
+
+    const doorOut = { x: house.x, z: house.z + 4.3 };
+    const doorIn = { x: ROOM.x + 1, z: ROOM.z + 3.2 };
+    this.usable(
+      doorOut.x,
+      doorOut.z,
+      1.3,
+      () => tr(this.store.state.settings?.language, 'ادخل البيت', 'Enter House'),
+      () => this.travel(true),
+      house.mesh
+    );
+    const doorMat = this.add(this.box(1.5, 0.06, 0.7), doorIn.x, ROOM.z + 3.75, {
+      mat: new THREE.MeshStandardMaterial({ color: 0xe8c84a }),
+    });
+    this.usable(
+      doorIn.x,
+      ROOM.z + 3.5,
+      1.1,
+      () => tr(this.store.state.settings?.language, 'اخرج من البيت', 'Exit to Island'),
+      () => this.travel(false),
+      doorMat,
+      true
+    );
+
+    return ovenLight;
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -2986,210 +3197,7 @@ export class IslandEngine {
 
     this.buildNpcsAndEnemies();
 
-    // House Interior
-    const part = (
-      parts: MergePart[],
-      x: number,
-      z: number,
-      o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
-    ) => add(merge(parts), ROOM.x + x, ROOM.z + z, o);
-    {
-      const floor: MergePart[] = [[box(10.4, 0.2, 8.4), 0x5c3c24, 0, -0.14, 0]];
-      for (let i = 0; i < 13; i++) {
-        floor.push([
-          box(0.74, 0.08, 8),
-          i % 2 ? 0x9c6b41 : 0x8f603a,
-          -4.62 + i * 0.77,
-          -0.03,
-          0,
-        ]);
-      }
-      part(floor, 0, 0).castShadow = false;
-      const walls: MergePart[] = [];
-      for (let i = 0; i < 7; i++) {
-        const y = 0.22 + i * 0.42;
-        const c = i % 2 ? 0x8a5a34 : 0x7a4e2e;
-        walls.push(
-          [cyl(0.22, 0.22, 10.4, 7), c, 0, y, -4.15, 0, Math.PI / 2],
-          [cyl(0.22, 0.22, 8.4, 7), c, -5.15, y, 0, Math.PI / 2, 0]
-        );
-      }
-      walls.push(
-        [cyl(0.3, 0.3, 3.2, 8), 0x5c3c24, -5.15, 1.5, -4.15],
-        [cyl(0.28, 0.28, 3, 8), 0x5c3c24, 5.15, 1.4, -4.15],
-        [cyl(0.28, 0.28, 3, 8), 0x5c3c24, -5.15, 1.4, 4.15],
-        [box(10.4, 0.28, 0.3), 0x5c3c24, 0, 0.1, 4.15],
-        [box(0.3, 0.28, 8.4), 0x5c3c24, 5.15, 0.1, 0]
-      );
-      part(walls, 0, 0);
-      part(
-        [
-          [box(2.2, 1.6, 0.2), 0x5a3b27, 0, 1.75, 0],
-          [box(1.9, 1.3, 0.24), 0x9fd8f2, 0, 1.75, 0.02],
-          [box(1.9, 0.4, 0.26), 0x6fae45, 0, 1.3, 0.03],
-          [box(0.1, 1.3, 0.3), 0x5a3b27, 0, 1.75, 0.04],
-          [box(1.9, 0.1, 0.3), 0x5a3b27, 0, 1.78, 0.04],
-          [box(2.4, 0.14, 0.45), 0x8a5a34, 0, 0.94, 0.12],
-          [box(0.32, 1.7, 0.14), 0xb4473a, -1.24, 1.72, 0.18],
-          [box(0.32, 1.7, 0.14), 0xb4473a, 1.24, 1.72, 0.18],
-        ],
-        -0.4,
-        -3.96
-      );
-      part(
-        [
-          [box(3, 0.04, 2.2), 0xa8453a, 0, 0.03, 0],
-          [box(2.5, 0.05, 1.7), 0xd9a35c, 0, 0.035, 0],
-          [box(1.8, 0.06, 1.1), 0x7d2d25, 0, 0.04, 0],
-          [box(1.5, 0.04, 0.5), 0x6d5a3a, 1, 0.03, 3.7],
-        ],
-        0,
-        0
-      ).castShadow = false;
-
-      // Bed (decorative)
-      part(
-        [
-          [box(1.9, 0.35, 3), 0x6d4a2c, 0, 0.3, 0],
-          [box(1.75, 0.25, 2.85), 0xf0e6d2, 0, 0.58, 0],
-          [box(1.8, 0.16, 1.8), 0x3f6fa8, 0, 0.74, 0.52],
-          [box(1.2, 0.2, 0.6), 0xffffff, 0, 0.8, -1.05],
-          [box(1.9, 1.2, 0.2), 0x5c3c24, 0, 0.7, -1.55],
-          [box(1.9, 0.7, 0.2), 0x5c3c24, 0, 0.45, 1.55],
-        ],
-        -3.9,
-        1.4
-      );
-      for (const z of [0.4, 1.4, 2.4]) block(ROOM.x - 3.9, ROOM.z + z, 0.8);
-
-      // Storage Chest
-      const chest = part(
-        [
-          [box(1.6, 0.75, 0.95), 0x8a5a34, 0, 0.38, 0],
-          [cyl(0.48, 0.48, 1.6, 10), 0x9a6a40, 0, 0.76, 0, 0, Math.PI / 2],
-          [box(0.14, 0.8, 1), 0x4a4a52, -0.55, 0.4, 0],
-          [box(0.14, 0.8, 1), 0x4a4a52, 0.55, 0.4, 0],
-          [box(0.26, 0.32, 0.1), 0xe8c84a, 0, 0.68, 0.52],
-        ],
-        -3.4,
-        -3.3
-      );
-      block(ROOM.x - 3.4, ROOM.z - 3.3, 0.85);
-      usable(
-        ROOM.x - 3.4,
-        ROOM.z - 3.3,
-        1.75,
-        () => tr(this.store.state.settings?.language, 'افتح الصندوق', 'Open Chest'),
-        () => this.openModal({ view: 'chest' }),
-        chest,
-        true
-      );
-
-      // Crafting Table
-      const table = part(
-        [
-          [box(2.2, 0.18, 1.15), 0xb07d4a, 0, 0.92, 0],
-          [box(0.16, 0.9, 0.16), 0x6d4a2c, -0.95, 0.45, -0.42],
-          [box(0.16, 0.9, 0.16), 0x6d4a2c, 0.95, 0.45, -0.42],
-          [box(0.16, 0.9, 0.16), 0x6d4a2c, -0.95, 0.45, 0.42],
-          [box(0.16, 0.9, 0.16), 0x6d4a2c, 0.95, 0.45, 0.42],
-          [box(1.9, 0.1, 0.9), 0x8a6038, 0, 0.35, 0],
-          [box(0.5, 0.18, 0.18), 0x8d9298, -0.5, 1.1, 0.1],
-          [box(0.09, 0.09, 0.6), 0x6d4a2c, -0.5, 1.06, 0.35],
-          [box(0.9, 0.04, 0.12), 0xb8bcc4, 0.4, 1.03, -0.15],
-          [box(0.16, 0.07, 0.25), 0x6d4a2c, 0.9, 1.04, -0.15],
-          [box(0.6, 0.14, 0.3), 0xd2a76b, 0.35, 1.08, 0.3],
-          [box(0.5, 0.5, 0.5), 0x7a5232, 0.55, 0.62, 0],
-        ],
-        1.9,
-        -3.3
-      );
-      block(ROOM.x + 1.45, ROOM.z - 3.3, 0.7);
-      block(ROOM.x + 2.35, ROOM.z - 3.3, 0.7);
-      usable(
-        ROOM.x + 1.9,
-        ROOM.z - 3.3,
-        1.85,
-        () => tr(this.store.state.settings?.language, 'طاولة التصنيع', 'Crafting Bench'),
-        () => this.openModal({ view: 'craft' }),
-        table,
-        true
-      );
-
-      // Cooking Oven
-      const oven = part(
-        [
-          [box(1.7, 1.25, 1.2), 0x8d8a86, 0, 0.62, 0],
-          [box(1.85, 0.16, 1.35), 0x6f6c69, 0, 1.33, 0],
-          [box(0.8, 0.65, 0.1), 0x1c1817, 0, 0.55, 0.6],
-          [cone(0.22, 0.5, 6), 0xff8a24, -0.12, 0.5, 0.64],
-          [cone(0.15, 0.36, 6), 0xffd23a, 0.16, 0.44, 0.66],
-          [box(0.55, 1.7, 0.55), 0x7a7774, 0.5, 2.2, -0.25],
-          [cyl(0.36, 0.28, 0.38, 10), 0x2f2f36, -0.3, 1.6, 0.1],
-          [cyl(0.3, 0.3, 0.05, 10), 0xc9763a, -0.3, 1.8, 0.1],
-        ],
-        3.9,
-        -3.2
-      );
-      block(ROOM.x + 3.9, ROOM.z - 3.2, 0.95);
-      usable(
-        ROOM.x + 3.9,
-        ROOM.z - 3.2,
-        1.9,
-        () => tr(this.store.state.settings?.language, 'اطبخ في الفرن', 'Use Cooking Stove'),
-        () => this.openModal({ view: 'cook' }),
-        oven,
-        true
-      );
-
-      // Shelf & Plant
-      part(
-        [
-          [box(0.4, 0.1, 1.8), 0x8a5a34, 0, 1.7, 0],
-          [cyl(0.13, 0.16, 0.3, 8), 0xc9763a, 0, 1.9, -0.55],
-          [cyl(0.11, 0.11, 0.4, 8), 0x4f8fb0, 0, 1.95, 0],
-          [ico(0.18), 0x55a845, 0, 1.93, 0.55],
-        ],
-        -4.82,
-        -1.8
-      );
-      part(
-        [
-          [cyl(0.28, 0.2, 0.45, 8), 0xb4633a, 0, 0.22, 0],
-          [blob(0.42), 0x3f9a3f, 0, 0.8, 0],
-        ],
-        4.5,
-        2.9
-      );
-      block(ROOM.x + 4.5, ROOM.z + 2.9, 0.4);
-    }
-
-    const ovenLight = new THREE.PointLight(0xff9a3a, 1.5, 6);
-    ovenLight.position.set(ROOM.x + 3.9, 1, ROOM.z - 2.2);
-    scene.add(ovenLight);
-
-    const doorOut = { x: house.x, z: house.z + 4.3 };
-    const doorIn = { x: ROOM.x + 1, z: ROOM.z + 3.2 };
-    usable(
-      doorOut.x,
-      doorOut.z,
-      1.3,
-      () => tr(this.store.state.settings?.language, 'ادخل البيت', 'Enter House'),
-      () => this.travel(true),
-      house.mesh
-    );
-    const doorMat = add(box(1.5, 0.06, 0.7), doorIn.x, ROOM.z + 3.75, {
-      mat: new THREE.MeshStandardMaterial({ color: 0xe8c84a }),
-    });
-    usable(
-      doorIn.x,
-      ROOM.z + 3.5,
-      1.1,
-      () => tr(this.store.state.settings?.language, 'اخرج من البيت', 'Exit to Island'),
-      () => this.travel(false),
-      doorMat,
-      true
-    );
+    const ovenLight = this.buildHouseInterior(house);
 
     // Well
     const WELL = { x: FARM.x + 6, z: FARM.z + 2 };
