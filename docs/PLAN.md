@@ -14,6 +14,7 @@
 4. **خطوات صغيرة.** كل مرحلة = commits صغيرة + سطر فـ `conversation.md`.
 5. **ملكية واضحة للملفات** بين opencode و codex (شوف آخر الوثيقة).
 6. **ما كاينش دمج بلا validation.** أي تغيير فـ الجزيرة كيتقارن مع baseline.
+7. الإضافات الجديدة ما كتبدلش RNG القديم أو مواضع v1؛ كتتسجل كإضافات معتمدة منفصلة فالمقارنة.
 
 ---
 
@@ -28,7 +29,7 @@
 | **4** | القتال | opencode | Combat loop | قتال كامل مع عدو | كبير بزاف |
 | **5** | المحتوى | opencode + codex | أعداء، NPCs، loot، مهام | حلقة لعب كاملة | كبير بزاف |
 | **6** | UI / صوت / موبايل | opencode | HUD، حقيبة، خريطة، إعدادات | كلشي كيخدم فالموبايل | متوسط |
-| **7** | أداء واختبار | الجميع | Build نهائي | 60fps + بلا أخطاء | متوسط |
+| **7** | أداء واختبار | الجميع | Build نهائي | 60fps هدف PC + frame budget واقعي لـAndroid + بلا أخطاء | متوسط |
 
 ---
 
@@ -41,7 +42,8 @@
 
 ### 2. قياس الأداء (Baselines)
 - جولات قابلة للتكرار على **PC** و **Android mid-range** (نفس المسار، نفس الحالة، warm-up).
-- تسجيل: FPS، draw calls، triangles، renderer memory، browser memory.
+- PC: ✅ 3 قياسات صالحة؛ Android: ⏳ 3 قياسات foreground × 60 ثانية باقيين.
+- تسجيل: متوسط FPS، median/p95/max frame time، draw calls، triangles، renderer memory counts، وbrowser heap إلا توفر.
 - تسجيل الجهاز، المتصفح، الدقة، والإعدادات مع كل نتيجة.
 
 ### 3. Refactor قبل التحسين
@@ -57,7 +59,7 @@
 ### معايير القبول (من codex)
 - [ ] `seed 11` + outline + terrain + landmarks + placements = مطابقين للـ baseline.
 - [ ] refactor: manifest diff + gameplay checks = بلا تغيير فالسلوك.
-- [ ] تحسين: before/after على PC و Android، بلا regressions.
+- [ ] تحسين: before/after على PC و Android، بلا regressions؛ frame pacing/p95 جزء من القبول ماشي FPS المتوسط بوحدو.
 - [ ] Zones: كل منطقة حالية كتتmaps بلا تغيير فالجغرافيا.
 
 ### ملاحظات
@@ -76,8 +78,8 @@
 | الفئات الثلاث | 🛡️ فارس (`human-knight`) / 🗡️ قاتل (`human-assassin`) / 🔮 ساحر (`human-mage`) |
 | القوس | ❌ تحيّد — القاتل كيستعمل `Throw` (خنجر مرمي) بدل القوس |
 | موديل الساحر | `human-mage` |
-| شاشة الاختيار | 3 كاردات (بلا معاينة 3D دابا) |
-| اسم اللعبة | Avallon World فـ الكود |
+| شاشة البداية | حساب محلي ثم اختيار/إنشاء حتى 3 شخصيات مستقلة للحساب؛ اختيار الفئة ضمن إنشاء الشخصية |
+| اسم اللعبة | Shattered World (Avallon World هو الاسم السابق واسم الجزيرة/المشروع الأصلي) |
 
 **المخرج:** ✅ تحديث `docs/ASSETS-ANIMATIONS.md` + `docs/CHARACTERS.md` + `conversation.md`.
 
@@ -125,7 +127,7 @@ src/
 
 **معيار القبول:**
 - [ ] اللاعب كيمشي فـ نفس الجزيرة، نفس المعالم، نفس الموارد.
-- [ ] 60fps على desktop.
+- [ ] ما كاينش تراجع على baseline ديال الجهاز؛ الأداء المستهدف النهائي كيتحدد من بعد Android benchmark.
 - [ ] بلا أخطاء console.
 - [ ] validation ضد baseline = 0 فروقات.
 
@@ -138,13 +140,14 @@ src/
 2. Character factory:
    - تحميل GLB + scale + attach weapons.
    - إخفاء/إظهار `attach-held-*`.
-3. شاشة الاختيار: 3 كاردات (أيقونة + وصف + ستات).
+3. شاشة الاختيار: 3 فئات عند إنشاء كل شخصية (أيقونة + وصف + ستات)؛ الحساب المحلي يدير حتى 3 شخصيات بحفظ مستقل لكل وحدة.
 4. `fikitAnim.ts`:
    - تحميل `combat.json`.
    - mapping بالعظام.
    - locomotion (Idle/Walk/Run) + actions + crossfade.
    - hips in-place scaling.
-5. ربط الإحصائيات والمهارات.
+5. ربط الإحصائيات والمهارات، وتصميم skill kits حسب clips المناسبة لكل فئة، ماشي نقل مهارات Archer من GDD.
+6. progression ديال اللعبة سقفو level 50، متوافق مع جدول الموارد الحالي: T1 (1–9)، T2 (10–19)، T3 (20–29)، T4 (30–39)، T5 (40–50). الجزيرة 1 كتبقى T1–T2؛ الجزيرة 2 كتفتح التدرج T3–T5. نعيد توازن XP curve عشان يوصل اللاعب لهاد المحطات مع المهام والمحتوى؛ ما نستوردوش level 100 ديال GDD.
 
 **معيار القبول:**
 - [ ] 3 فئات كيتختارو وكيبانو فـ 3D.
@@ -156,10 +159,10 @@ src/
 ## Phase 4 — القتال (opencode)
 
 **المهام:**
-1. هجوم خفيف + ثقيل لكل فئة (توقيت + VFX + صوت).
+1. هجوم أساسي وثقيل لكل فئة (توقيت + VFX + صوت). هجوم الفارس الأساسي هو clip `Sword combo`: input واحد كيشغل الحركات الثلاثة بالتتابع، وhit events كتتزامن مع الضربات بعد التحقق من توقيتها داخل اللعبة. نضيف input buffer/recovery responsive حتى ما تحسش ضربة الـ3 ثواني ثقيلة فالاستخدام. mapping الحالي حاطه كـheavy؛ يتبدل وقت تنفيذ combat وبالتنسيق مع OpenCode.
 2. Melee arc hit detection / projectile.
 3. إصابة، knockback، موت، respawn.
-4. مهارات: Shield bash / Roll / Spell.
+4. مهارات لكل فئة مبنية على clips المتوفرة والمناسبة لسلاحها؛ كل skill كتحدد range، targets، damage، cooldown، VFX، وhit timing. ما نستعملوش kit قديم غير حيث كان مكتوب فالـGDD.
 5. عدو أساسي (goblin) بـ AI: idle → chase → attack → death.
 
 **معيار القبول:**
@@ -174,9 +177,12 @@ src/
 - أعداء الجزيرة 1: goblins.
 - أعداء الجزيرة 2: orcs + dragonborn (لاحقاً).
 - NPCs: تاجر، معالج، مدرب.
-- Loot + موارد KayKit (أيقونات).
-- مهام: نقل المهام الحالية للنظام الجديد.
-- Crafting: وصفات الجزيرة 1.
+- جمع الموارد من المواقع الحالية؛ Backpack منفصلة على صندوق Farm آمن، والموت يخسر نسبة من موارد الحقيبة فقط.
+- Farm loop فوق farm/cabin/well/plots الحالية: زراعة، ري، حصاد، cooking buffs، وfarm upgrades.
+- Crafting للـ5 gear slots، بوصفات وتدرج tiers المتفق عليها فـPhase 3.
+- Loot + موارد KayKit (أيقونات)، ومهام/NPCs؛ cave وموضعها كيتحددو بعد manifest review بلا نقل landmark أو resource.
+- نربط المهام بالـNPCs الحاليين بلا نقلهم أو استبدالهم؛ أي NPC إنقاذ جديد ياخذ هوية وموقع إضافي معتمد.
+- Boat والجزيرة الثانية كيبقاو فـPhase 7، والجزيرة الثانية كتكون definition مستقلة.
 
 **معيار القبول:** حلقة لعب كاملة (مهمة → جمع → صناعة → قتال → ترقية).
 
@@ -198,6 +204,8 @@ src/
 - Instancing للأشجار/الصخور.
 - LOD + culling.
 - Save migration + bug bash.
+- قياس FPS وp95/max frame time على PC وAndroid ومقارنة before/after مع نفس السيناريو.
+- 60fps هدف PC النهائي؛ قبول Android كيتحدد على الهاتف المرجعي بعد baseline، مع مراقبة التقطيع والذاكرة.
 - Build + deploy.
 
 ---

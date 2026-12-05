@@ -348,6 +348,46 @@ export class CombatVfxManager {
     }
   }
 
+  private shadowMotePhase = 0;
+
+  /** Small deterministic purple motes used while an Assassin is invisible. */
+  public spawnShadowMotes(x: number, z: number): void {
+    const phase = this.shadowMotePhase++ * 0.42;
+    for (let i = 0; i < 3; i++) {
+      const angle = phase + (i * Math.PI * 2) / 3;
+      const radialSpeed = 0.00024;
+      const scale = 0.48;
+      const material = new THREE.MeshBasicMaterial({
+        color: 0x9b6bff,
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const mesh = new THREE.Mesh(this.orbGeo, material);
+      mesh.position.set(
+        x + Math.cos(angle) * 0.34,
+        0.45 + (i % 2) * 0.38,
+        z + Math.sin(angle) * 0.34
+      );
+      mesh.scale.setScalar(scale);
+      this.scene.add(mesh);
+      this.pushEffect({
+        kind: 'spark',
+        mesh,
+        vx: Math.cos(angle) * radialSpeed,
+        vy: 0.00072 + (i % 2) * 0.00018,
+        vz: Math.sin(angle) * radialSpeed,
+        gravity: 0.0000012,
+        age: 0,
+        duration: 560 + (i % 2) * 100,
+        startScale: scale,
+        spinX: 0,
+        spinY: 0,
+      });
+    }
+  }
+
   public spawnProjectileTrail(
     x: number,
     y: number,

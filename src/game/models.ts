@@ -1010,6 +1010,7 @@ export function createWarrior(): WarriorRig {
     setVisualBuffs: ({ shielded, stealthed }) => {
       shieldBubble.visible = shielded;
       stealthRing.visible = stealthed;
+      root.visible = !stealthed;
     },
     attack: (type: WarriorActionType) => {
       if (atk) return;

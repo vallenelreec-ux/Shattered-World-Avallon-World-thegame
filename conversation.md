@@ -303,3 +303,25 @@
 - التوثيق: `docs/CLASS-ANIMATIONS.md` جديد + تحديث `docs/CLASS-ENTRY.md` و`docs/ASSETS-ANIMATIONS.md`.
 - التحقق: `npx tsc --noEmit` ✅، `npm run build` ✅، `npm run verify:zones` ✅، واختبار المتصفح للفئات الثلاث (0 console errors).
 - ملاحظة: `docs/island-runtime-manifest.json` باقي فيه anchor ديال `campfire` المحذوف؛ الفرق متوقع حيت الحذف موثق من codex.
+
+### codex — Ultimate القاتل: ستار الظل (2026-12-03)
+- صار الـUltimate يخفي القاتل 5 ثوانٍ؛ أول ضرر ناجح من اللاعب يتضاعف وتنتهي معه حالة التخفي. أضرار الحلفاء المستدعين ما كتستهلكش الضربة.
+- حيدت الحركة وضربة الـUltimate والمؤثرات القديمة؛ زدّت ذرات ظل بنفسجية خفيفة وثابتة ما كتستهلكش RNG القتال. منعت تكديس Ultimate أو Shadow Step فوق تخفٍّ نشط.
+- حدّثت الاسم والوصف بالعربية والإنجليزية. الملفات: `IslandEngine.ts`, `vfx.ts`, `models.ts`, `fikitHero.ts`, `data.ts`, `i18n.ts`.
+- التحقق: `npm run lint` و`npm run build` نجحا؛ ما درتش تجربة قتال داخل اللعبة. خرجو تحذيرات Vite المعتادة على `__dirname` وحجم bundle، بلا فشل build.
+
+### codex — توثيق تصميم الفئات (2026-12-03)
+- راجعت مصادر الفارس والقاتل والساحر، الإحصائيات والمهارات والموارد والتقدم والقتال والأنيميشن.
+- أنشأت `docs/CLASS-DESIGN.md`؛ وضحت القيم اللي كتخدم فعلياً، الفروقات مع أرقام إعداد الموديلات، والـpassives اللي مازال ما تطبقاتش، وزدت قرارات التصميم اللي خاصها موافقتك.
+- ما تبدل حتى كود ديال اللعب. راجعت `git diff --check`؛ ما شغلتش build ولا اختبارات لهاد التوثيق.
+
+### codex — مقترح توازن الفئات (2026-12-03)
+- أنشأت `docs/CLASS-BALANCE-PROPOSAL.md` وفيه baseline الحالي من الكود، نظام إحصائيات موحد مقترح، قيم البداية ونمو المستوى 1–20، الموارد، ومقارنات ضرر/تحمل/استدامة.
+- وضحت أن قيم المقترح غير معتمدة للتطبيق بعد، وما تبدل حتى gameplay code أو قيمة حالية أو passive.
+- التحقق: `git diff --check`؛ ما شغلتش build ولا اختبارات لأنها مهمة توثيق فقط.
+
+### codex — Phase 1 ديال Unified Stat Architecture (2026-12-03)
+- جمعت حساب الإحصائيات الحالية فـ`src/game/derivedStats.ts` مع profile typed، growth/base الحاليين، وممر modifiers للتجهيزات والـset bonus والـbuff والـpassives مستقبلاً. خليت getters القديمة والحفظ متوافقين.
+- نقلت عرض ضربة اللاعب الأساسية ومضاعف Crit للنتيجة المشتركة؛ ما تبدل لا damage ولا cooldown ولا resource ولا attack timing ولا skill.
+- وثقت المسارات والباسلاين فـ`docs/UNIFIED-STAT-ARCHITECTURE.md`، وزدت `scripts/verify-unified-stats.ts` للمقارنة الدقيقة.
+- التحقق: 2,488,320 حالة equipment/buff بين المستويات 1–20 مطابقة للصيغ القديمة؛ baseline hash للفئات فالمستويات 1/10/20 مطابق. `npm run lint` و`npm run build` نجحو، مع تحذيرات Vite الموجودة على config وحجم bundle.

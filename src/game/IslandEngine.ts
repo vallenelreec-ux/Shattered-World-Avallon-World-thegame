@@ -1205,7 +1205,7 @@ export class IslandEngine {
     this.hits.length = 0;
     this.lastCombatAt = this.clock;
 
-    const baseDmg = 18 + Math.floor((this.store.state.playerLevel - 1) * 1.4);
+    const baseDmg = this.store.getBasicAttackBaseDamage();
 
     if (wDef.id === 'sword') {
       this.hero.userData.attack('slash');
@@ -1251,6 +1251,7 @@ export class IslandEngine {
 
   public triggerSkill(skillId: ActiveSkillId): void {
     if (this.dead || this.indoors) return;
+    if (skillId === 'shadow_step' && this.clock < this.stealthUntil) return;
     const rank = this.store.state.skillRanks[skillId] || 0;
     if (rank <= 0) {
       this.hintText = 'افتح هذه المهارة أولاً من صفحة المهارات';
@@ -1537,8 +1538,12 @@ export class IslandEngine {
     this.emitHud();
   }
 
+  private nextShadowMoteAt = 0;
+
   public triggerUltimate(): void {
     if (this.dead || this.indoors) return;
+    const cls = this.store.getClassDef();
+    if (cls?.id === 'assassin' && this.clock < this.stealthUntil) return;
     if (this.ultCharge < 100) return;
     if (this.busy > 0 && this.casting === 'ultimate') return;
 
@@ -1548,7 +1553,7 @@ export class IslandEngine {
     this.hero.userData.cancel();
     this.hits.length = 0;
     this.casting = 'ultimate';
-    const near = this.nearestWolf(9);
+    const near = cls?.id === 'assassin' ? null : this.nearestWolf(9);
     if (near) {
       this.facing = Math.atan2(
         near.m.position.x - this.hero.position.x,
@@ -1560,12 +1565,37 @@ export class IslandEngine {
     this.job = null;
     this.marker.visible = false;
 
-    const cls = this.store.getClassDef();
     const lvlDamage = (this.store.state.playerLevel - 1) * 3;
     const baseUlt = cls ? 92 + lvlDamage : 70 + lvlDamage;
     const ultColor = cls ? cls.accentColor : 0xff8a1f;
 
     const knightUlt = cls?.id === 'knight';
+    if (cls?.id === 'assassin') {
+      this.stealthUntil = this.clock + 5000;
+      this.nextShadowMoteAt = 0;
+      const hx = this.hero.position.x;
+      const hz = this.hero.position.z;
+      this.vfx?.spawnShockwave(hx, hz, 0x9b6bff, {
+        y: 0.2,
+        startScale: 0.4,
+        endScale: 2.6,
+        duration: 420,
+        opacity: 0.85,
+        thin: true,
+      });
+      this.spawnBurstColor(hx, hz, 0x9b6bff, 14);
+      this.vfx?.spawnShadowMotes(hx, hz);
+      this.vfx?.spawnFloatingTextAt(hx, 2.5, hz, 'حجاب الظل!', '#c9a8ff', 1.15);
+      this.hintText = tr(
+        this.store.state.settings?.language,
+        'تخفٍّ! ضربتك القادمة مضاعفة لمدة 5 ثوانٍ',
+        'Stealthed! Your next hit deals double damage for 5 seconds'
+      );
+      this.casting = null;
+      this.emitHud();
+      return;
+    }
+
     if (!knightUlt) {
       this.vfx?.spawnShockwave(this.hero.position.x, this.hero.position.z, ultColor, {
         y: 0.2,
@@ -1591,8 +1621,7 @@ export class IslandEngine {
       this.spawnSkyStrike({ tx, tz, delay: 900, radius: 4.8, dmg: baseUlt + 25, isMeteor: true });
     } else {
       this.hero.userData.attack('ultimate');
-      const assassinUlt = cls?.id === 'assassin';
-      this.busy = knightUlt ? 1300 : assassinUlt ? 2200 : 1500;
+      this.busy = knightUlt ? 1300 : 1500;
       if (knightUlt) {
         this.shieldUntil = this.clock + 6000;
         this.shieldReduction = 0.6;
@@ -1636,12 +1665,10 @@ export class IslandEngine {
           duration: 620,
         });
         this.spawnBurstColor(hx, hz, 0xffd45e, 14);
-      } else if (assassinUlt) {
-        this.stealthUntil = this.clock + 5000;
       }
 
       this.hits.push({ id: makeId('hit'),
-        at: this.clock + (knightUlt ? 620 : assassinUlt ? 1500 : 1000),
+        at: this.clock + (knightUlt ? 620 : 1000),
         r: cls ? 4.6 : 3.8,
         arc: 4,
         n: baseUlt,
@@ -3924,6 +3951,7 @@ export class IslandEngine {
         vfxColor?: number;
         knockback?: number;
         heavy?: boolean;
+        source?: 'player' | 'ally';
       } = {}
     ) => {
       if (o.dead) return;
@@ -3933,7 +3961,7 @@ export class IslandEngine {
       let finalDmg = Math.max(2, Math.round(dmgAmount * (1 - enemyMit)));
       let isCrit = Boolean(opts.heavy);
       let critPrefix = '';
-      if (this.clock < this.stealthUntil) {
+      if (opts.source !== 'ally' && this.clock < this.stealthUntil) {
         finalDmg = Math.round(finalDmg * 2);
         this.stealthUntil = 0;
         isCrit = true;
@@ -3946,7 +3974,7 @@ export class IslandEngine {
         critPrefix = tr(lang, 'مباغتة ', 'Ambush ');
         this.hintText = tr(lang, 'ضربة تسلل مباغتة (+25%)!', 'Ambush Strike (+25%)!');
       } else if (Math.random() < this.store.getCritChance()) {
-        finalDmg = Math.round(finalDmg * 1.5);
+        finalDmg = Math.round(finalDmg * this.store.getCritDamageMultiplier());
         isCrit = true;
         critPrefix = tr(lang, 'حرجة ', 'CRIT ');
       }
@@ -4961,6 +4989,7 @@ export class IslandEngine {
               {
                 vfxColor: sum.kind === 'wolf' ? 0x63cf77 : 0x3ce0a3,
                 knockback: 0.2,
+                source: 'ally',
               }
             );
           }
@@ -5303,10 +5332,15 @@ export class IslandEngine {
         }
       }
 
+      const stealthed = this.clock < this.stealthUntil;
       hero.userData.setVisualBuffs({
         shielded: this.clock < this.shieldUntil,
-        stealthed: this.clock < this.stealthUntil,
+        stealthed,
       });
+      if (stealthed && this.clock >= this.nextShadowMoteAt) {
+        this.vfx?.spawnShadowMotes(hero.position.x, hero.position.z);
+        this.nextShadowMoteAt = this.clock + 260;
+      }
 
       let turn = this.facing - hero.rotation.y;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));

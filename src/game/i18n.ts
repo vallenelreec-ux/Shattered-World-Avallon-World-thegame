@@ -144,8 +144,8 @@ export const CLASSES_EN: Record<
     resourceLabel: 'Aura',
     identity: 'Speed & Critical Strikes',
     weaponName: 'Twin Daggers',
-    ultimateName: 'Shadow Dance',
-    ultimateDesc: 'Rapid shadow burst that grants Stealth (×2 next strike) for 5s.',
+    ultimateName: 'Shadow Veil',
+    ultimateDesc: 'Become invisible for 5s; your next damage instance deals ×2 damage.',
   },
 
   mage: {

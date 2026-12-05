@@ -220,12 +220,20 @@ export async function attachFikitHero(
     const baseAttack = hero.userData.attack;
     const baseCancel = hero.userData.cancel;
     const baseSetWeapon = hero.userData.setWeaponType;
+    const baseSetVisualBuffs = hero.userData.setVisualBuffs;
 
     let lastT = -1;
 
     hero.userData.setWeaponType = (weapon: WeaponId) => {
       baseSetWeapon(weapon);
       applyWeapon(weapon);
+    };
+
+    hero.userData.setVisualBuffs = (buffs) => {
+      baseSetVisualBuffs(buffs);
+      // The gameplay rig stays hidden; only the visible class model toggles.
+      hero.visible = false;
+      visual.visible = !buffs.stealthed;
     };
 
     hero.userData.attack = (type: WarriorActionType) => {
@@ -270,6 +278,7 @@ export async function attachFikitHero(
       hero.userData.attack = baseAttack;
       hero.userData.cancel = baseCancel;
       hero.userData.setWeaponType = baseSetWeapon;
+      hero.userData.setVisualBuffs = baseSetVisualBuffs;
       hero.visible = true;
       scene.remove(visual);
       animator.dispose();

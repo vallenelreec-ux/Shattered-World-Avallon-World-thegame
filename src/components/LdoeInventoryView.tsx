@@ -415,7 +415,7 @@ export const LdoeInventoryView: React.FC<LdoeInventoryViewProps> = ({
             <div className="flex justify-between">
               <span className="text-white/60">{tr(lang, 'الهجوم', 'ATK')}</span>
               <span className="font-bold text-[#ffd45e]">
-                {18 + Math.floor((save.playerLevel - 1) * 1.4) + store.getAttackBonus()}
+                {store.getBasicAttackDamage()}
               </span>
             </div>
             <div className="flex justify-between">

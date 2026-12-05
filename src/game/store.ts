@@ -24,6 +24,11 @@ import {
   WEAPONS,
 } from './data';
 import { tItem, tProfession, tQuest, tr } from './i18n';
+import {
+  calculateDerivedStats,
+  createClassCombatProfile,
+} from './derivedStats';
+import type { ClassCombatProfile, DerivedPlayerStats, StatModifier } from './derivedStats';
 import type { ClassId as PlayableClassId } from '../gameplay/classes';
 import type {
   ActiveSkillId,
@@ -301,9 +306,7 @@ export class GameStore {
   }
 
   public getResourceKind(): ResourceKind {
-    const cls = this.getClassDef();
-    if (cls) return cls.resource;
-    return this.getWeaponDef().resource;
+    return this.getDerivedStats().resourceKind;
   }
 
   public getSetBonus(): {
@@ -348,89 +351,81 @@ export class GameStore {
     };
   }
 
-  public getMaxResource(): number {
-    if (this.getResourceKind() === 'aura') return 100;
-    const clsMana = this.getClassDef()?.manaBonus || 0;
-    const g = this.state.gear;
-    let gearMana = 0;
-    if (g.line === 'magic') {
-      const tiers = [g.weaponTier, g.helmetTier, g.armorTier, g.bootsTier];
-      for (const t of tiers) {
-        if (t > 0) gearMana += Math.round((TIER_GEAR_SPECS[t - 1]?.magicManaBonus || 0) * 0.35);
-      }
+  /** Build the gameplay profile from legacy save-compatible class data.
+   * Model and animation ClassDef values are intentionally not consulted.
+   */
+  public getClassCombatProfile(): ClassCombatProfile {
+    return createClassCombatProfile(this.getClassDef(), this.getWeaponDef());
+  }
+
+  /** Single source for current derived player stats. Legacy getters below
+   * remain as stable APIs for UI and combat callers.
+   */
+  public getDerivedStats(
+    additionalModifiers: readonly StatModifier[] = []
+  ): DerivedPlayerStats {
+    const modifiers: StatModifier[] = [];
+    if (this.state.buff > Date.now()) {
+      modifiers.push({ stat: 'maxHp', operation: 'percent', value: 0.1 });
     }
-    return 100 + (this.state.playerLevel - 1) * 5 + clsMana + gearMana;
+    modifiers.push(...additionalModifiers);
+    return calculateDerivedStats({
+      level: this.state.playerLevel,
+      profile: this.getClassCombatProfile(),
+      gear: this.state.gear,
+      setBonus: this.getSetBonus(),
+      starterEquipment: {
+        sword: Boolean(this.state.eq.sword),
+        boots: Boolean(this.state.eq.boots),
+      },
+      gearSpecs: TIER_GEAR_SPECS,
+      modifiers,
+    });
+  }
+
+  public getMaxResource(): number {
+    return this.getDerivedStats().maxResource;
   }
 
   public getMaxHp(): number {
-    const levelBonus = (this.state.playerLevel - 1) * 6;
-    const classBonus = this.getClassDef()?.hpBonus || 0;
-    const g = this.state.gear;
-    const helmetHp =
-      g.helmetTier > 0 ? TIER_GEAR_SPECS[g.helmetTier - 1]?.helmetHp || 0 : 0;
-    const armorHp =
-      g.armorTier > 0 ? TIER_GEAR_SPECS[g.armorTier - 1]?.armorHp || 0 : 0;
-    const setMult = 1 + this.getSetBonus().hpPct;
-    const base = Math.round((100 + levelBonus + classBonus + helmetHp + armorHp) * setMult);
-    return this.state.buff > Date.now() ? Math.round(base * 1.1) : base;
+    return this.getDerivedStats().maxHp;
   }
 
   public getAttackBonus(): number {
-    const levelBonus = Math.floor((this.state.playerLevel - 1) * 0.8);
-    const g = this.state.gear;
-    const weaponAtk =
-      g.weaponTier > 0
-        ? TIER_GEAR_SPECS[g.weaponTier - 1]?.weaponAtk || 0
-        : this.state.eq.sword
-        ? 6
-        : 0;
-    const classBonus = this.getClassDef()?.atkBonus || 0;
-    const raw = levelBonus + weaponAtk + classBonus;
-    const setMult = 1 + this.getSetBonus().atkPct;
-    return Math.round(raw * setMult);
+    return this.getDerivedStats().attackBonus;
+  }
+
+  public getBasicAttackBaseDamage(): number {
+    return this.getDerivedStats().basicAttackBaseDamage;
+  }
+
+  public getBasicAttackDamage(): number {
+    const stats = this.getDerivedStats();
+    return stats.basicAttackBaseDamage + stats.attackBonus;
   }
 
   public getDefense(): number {
-    const levelDef = Math.floor((this.state.playerLevel - 1) * 0.5);
-    const classDef = this.getClassDef()?.defBonus || 0;
-    const g = this.state.gear;
-    const hDef =
-      g.helmetTier > 0 ? TIER_GEAR_SPECS[g.helmetTier - 1]?.helmetDef || 0 : 0;
-    const aDef =
-      g.armorTier > 0 ? TIER_GEAR_SPECS[g.armorTier - 1]?.armorDef || 0 : 0;
-    const bDef =
-      g.bootsTier > 0 ? TIER_GEAR_SPECS[g.bootsTier - 1]?.bootsDef || 0 : 0;
-    const mult = g.line === 'magic' ? 0.75 : 1;
-    return 5 + levelDef + classDef + Math.round((hDef + aDef + bDef) * mult);
+    return this.getDerivedStats().defense;
   }
 
   public getDamageReduction(): number {
-    const def = this.getDefense();
-    return def / (def + 60);
+    return this.getDerivedStats().damageReduction;
   }
 
   public getCritChance(): number {
-    const levelCrit = (this.state.playerLevel - 1) * 0.0025;
-    const classCrit = this.getClassDef()?.critBonus || 0;
-    return Math.min(0.65, 0.05 + levelCrit + classCrit);
+    return this.getDerivedStats().critChance;
+  }
+
+  public getCritDamageMultiplier(): number {
+    return this.getDerivedStats().critDamageMultiplier;
   }
 
   public getCooldownReduction(): number {
-    const classCdr = this.getClassDef()?.cdrBonus || 0;
-    const setCdr = this.getSetBonus().cdrPct;
-    return Math.min(0.4, classCdr + setCdr);
+    return this.getDerivedStats().cooldownReduction;
   }
 
   public getSpeedMultiplier(): number {
-    const g = this.state.gear;
-    const boots =
-      g.bootsTier > 0
-        ? Math.min(0.15, TIER_GEAR_SPECS[g.bootsTier - 1]?.bootsSpd || 0)
-        : this.state.eq.boots
-        ? 0.05
-        : 0;
-    const classSpeed = this.getClassDef()?.speedBonus || 0;
-    return 1 + boots + classSpeed;
+    return this.getDerivedStats().speedMultiplier;
   }
 
   public setGearLine(line: GearLine): void {

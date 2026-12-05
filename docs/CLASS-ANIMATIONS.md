@@ -41,12 +41,14 @@ IslandEngine.triggerSkill(id)
 | إصابة | `Hit chest` | `Hit head` | `Hit chest` |
 | موت | `Death` | `Death` | `Death` |
 
+> ملاحظة: الـ mapping ديال القاتل كيبقى `Slide`، ولكن Ultimate «حجاب الظل» حالياً buff فوري (5 ثوانٍ اختفاء) وما كيشغّلش `Slide` ولا كيدير ضرر.
+
 ### المهارات المرتبطة بكل clip
 
 | الفئة | `skill1` | `skill2` | `skill3` | Ultimate |
 |---|---|---|---|---|
 | الفارس | `shield_bash` | `fortress` | `blade_storm` | `earth_cleave` |
-| القاتل | `double_stab` | `shadow_step` | `throwing_dagger` | `shadow_dance` |
+| القاتل | `double_stab` | `shadow_step` | `throwing_dagger` | `shadow_veil` |
 | الساحر | `arcane_bolt` | `pyroblast` | `aether_barrier` | `meteor` |
 
 > ترتيب `classSkills` فـ `data.ts` هو اللي كيحدد `skill1/2/3`. أي تبديل فـ الترتيب كيبدّل الـ clip تلقائياً.
@@ -69,7 +71,7 @@ IslandEngine.triggerSkill(id)
 | `pyroblast` | 700ms | 240ms | AoE نار |
 | `aether_barrier` | 620ms | — | حماية 50% + شفاء |
 | Ultimate فارس | 1300ms | 620ms | درع 6s + stun |
-| Ultimate قاتل | 2200ms | 1500ms | `Slide` + stealth |
+| Ultimate قاتل | فوري | — | حجاب الظل: اختفاء + stealth 5s؛ بلا `Slide` وبلا ضرر |
 | Ultimate ساحر | 1900ms | 900ms | نيزك |
 
 هاد الجدول وصفي؛ المصدر هو `switch` فـ `triggerSkill` و`triggerUltimate`.

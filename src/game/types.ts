@@ -113,7 +113,7 @@ export type UltimateId =
   | 'shatter_earth'
   | 'earth_cleave'
   | 'fury_roar'
-  | 'shadow_dance'
+  | 'shadow_veil'
   | 'arrow_rain'
   | 'meteor'
   | 'army_of_dead';
