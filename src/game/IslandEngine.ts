@@ -47,13 +47,20 @@ import {
 import { createIslandBenchmarkRecorder, type IslandBenchmarkOptions } from './islandBenchmark';
 import { makeId, resetIdCounter } from './ids';
 import {
+  makeAvallon,
   makeBlade,
   makeBlob,
   makeBox,
+  makeBurnt,
+  makeCedar,
   makeCone,
   makeCyl,
   makeIco,
+  makeLeafyTree,
   makeLowMat,
+  makePalm,
+  makePine,
+  makeStump,
   mergeParts,
   type MergePart,
 } from './sceneBuilders';
@@ -1910,212 +1917,16 @@ export class IslandEngine {
     };
 
     // Trees
-    const leafyTree = (dark: number, mid: number, light: number) => {
-      const parts: MergePart[] = [
-        [cyl(0.2, 0.34, 2.3, 8), 0x7a5232, 0, 1.15],
-        [cyl(0.08, 0.14, 1.2, 6), 0x6b4529, 0.45, 2.1, 0, 0, -0.8],
-        [cyl(0.07, 0.12, 1, 6), 0x6b4529, -0.38, 2, 0.15, 0.25, 0.85],
-      ];
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        parts.push([
-          cone(0.13, 0.7, 5),
-          0x6b4529,
-          Math.cos(a) * 0.34,
-          0.16,
-          Math.sin(a) * 0.34,
-          Math.sin(a) * 1.25,
-          -Math.cos(a) * 1.25,
-        ]);
-      }
-      parts.push(
-        [blob(1.15), mid, 0, 2.95, 0],
-        [blob(0.82), dark, 0.95, 2.55, 0.25],
-        [blob(0.8), dark, -0.9, 2.6, -0.2],
-        [blob(0.75), dark, 0.1, 2.5, -0.9],
-        [blob(0.72), mid, -0.15, 2.55, 0.92],
-        [blob(0.78), light, 0.45, 3.55, 0.3],
-        [blob(0.72), mid, -0.55, 3.45, -0.25],
-        [blob(0.62), light, 0, 4.05, 0]
-      );
-      for (let i = 0; i < 34; i++) {
-        const a = i * 2.4;
-        const h = 2.4 + (i % 9) * 0.2;
-        const r = 1.45 - Math.abs(h - 3) * 0.45;
-        parts.push([
-          blade(0.42, 0.14, 0.08, 0.12, a),
-          i % 3 ? light : mid,
-          Math.cos(a) * r,
-          h,
-          -Math.sin(a) * r,
-        ]);
-      }
-      return merge(parts);
-    };
+    const leafyTree = (dark: number, mid: number, light: number) =>
+      makeLeafyTree(rand, dark, mid, light);
     const leafy = leafyTree(0x2f7a35, 0x449a3c, 0x66b84a);
     const oak = leafyTree(0x4c7a2a, 0x6f9c33, 0x9bbf45);
-    const pine = (() => {
-      const parts: MergePart[] = [[cyl(0.17, 0.32, 2, 8), 0x6b4529, 0, 1]];
-      [
-        [1.5, 1.15],
-        [1.32, 1.8],
-        [1.12, 2.45],
-        [0.9, 3.05],
-        [0.68, 3.6],
-        [0.44, 4.1],
-      ].forEach(([r, y], i) => {
-        parts.push([
-          cone(r * 0.86, 0.95, 10),
-          i % 2 ? 0x2d7745 : 0x24663c,
-          0,
-          y + 0.15,
-        ]);
-        const n = 11;
-        for (let k = 0; k < n; k++) {
-          const a = (k / n) * Math.PI * 2 + i * 0.5;
-          parts.push([
-            blade(r * 0.75, 0.17, 0.05, 0.36, a),
-            k % 2 ? 0x38894c : 0x2b7040,
-            Math.cos(a) * r * 0.52,
-            y,
-            -Math.sin(a) * r * 0.52,
-          ]);
-        }
-      });
-      parts.push([cone(0.2, 0.8, 7), 0x45985a, 0, 4.65]);
-      return merge(parts);
-    })();
-    const burnt = merge([
-      [cyl(0.16, 0.36, 1.6, 7), 0x2a2320, 0, 0.8],
-      [cyl(0.11, 0.17, 1.5, 7), 0x231e1c, 0.1, 2.2, 0, 0, -0.14],
-      [cyl(0.02, 0.1, 0.9, 6), 0x1c1817, 0.12, 3.3, 0.05, 0.1, 0.1],
-      [cyl(0.05, 0.12, 1.4), 0x211c1a, 0.55, 2.2, 0, 0, -0.9],
-      [cyl(0.02, 0.06, 0.7), 0x191615, 1.15, 2.85, 0, 0, -0.35],
-      [cyl(0.04, 0.1, 1.1), 0x2f2724, -0.4, 1.9, 0.1, 0, 0.95],
-      [cyl(0.015, 0.05, 0.6), 0x1c1817, -0.85, 2.4, 0.2, 0.2, 0.3],
-      [cyl(0.03, 0.08, 0.9), 0x1c1817, 0.05, 2.9, -0.3, -0.7, 0],
-      [cone(0.14, 0.7, 5), 0x2a2320, 0.35, 0.15, 0, 0, -1.3],
-      [cone(0.14, 0.7, 5), 0x2a2320, -0.25, 0.15, 0.28, 1.3, 0.9],
-      [ico(0.07), 0xff7a1f, 0.17, 1.1, 0.2],
-      [ico(0.05), 0xff9a2f, -0.05, 2.1, 0.17],
-    ]);
-    const palm = (() => {
-      const parts: MergePart[] = [];
-      const bend = (u: number) => u * u * 0.7;
-      for (let i = 0; i < 9; i++) {
-        const u = i / 9;
-        parts.push([
-          cyl(0.15 - u * 0.05, 0.22 - u * 0.07, 0.5, 8),
-          i % 2 ? 0x9a7043 : 0x84603a,
-          bend(u),
-          0.24 + i * 0.46,
-          0,
-          0,
-          -u * 0.32,
-        ]);
-      }
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2;
-        parts.push([
-          blade(2.3, 0.42, 0.75, 1.15, a),
-          i % 2 ? 0x3f9a3f : 0x56ad45,
-          0.7,
-          4.2,
-          0,
-        ]);
-      }
-      for (let i = 0; i < 5; i++) {
-        const a = i * 1.26;
-        parts.push([blade(1.3, 0.25, 0.8, 0.3, a), 0x6cbc4e, 0.7, 4.25, 0]);
-      }
-      for (const [x, z] of [
-        [0.9, 0.1],
-        [0.55, 0.2],
-        [0.65, -0.2],
-      ]) {
-        parts.push([blob(0.2, 0.05), 0x6d4a2a, x, 4.02, z]);
-      }
-      return merge(parts);
-    })();
-    const cedar = (() => {
-      const parts: MergePart[] = [
-        [cyl(0.18, 0.42, 3.3, 8), 0x6b4a2f, 0, 1.65],
-        [cyl(0.26, 0.34, 0.5, 8), 0x5b3d27, 0, 0.25],
-      ];
-      const layers: [number, number][] = [
-        [1.7, 2.15],
-        [1.45, 2.8],
-        [1.12, 3.4],
-        [0.78, 3.95],
-      ];
-      layers.forEach(([r, y], i) => {
-        parts.push([cone(r, 1.05, 11), i % 2 ? 0x2f6b52 : 0x397a5e, 0, y]);
-        const n = 9;
-        for (let k = 0; k < n; k++) {
-          const a = (k / n) * Math.PI * 2 + i * 0.6;
-          parts.push([
-            blade(r * 0.95, 0.2, 0.28, 0.62, a),
-            k % 2 ? 0x3d8566 : 0x34755a,
-            0,
-            y - 0.1,
-          ]);
-        }
-      });
-      parts.push([cone(0.34, 1, 8), 0x50987a, 0, 4.5]);
-      parts.push([ico(0.12), 0x7fc4a0, 0, 5]);
-      return merge(parts);
-    })();
-    const avallon = (() => {
-      const parts: MergePart[] = [
-        [cyl(0.2, 0.46, 2.9, 8), 0xcfb887, 0, 1.45],
-        [cyl(0.34, 0.5, 0.5, 8), 0xb89a6a, 0, 0.25],
-      ];
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        parts.push([
-          blob(0.18, 0.1),
-          0xc4a878,
-          Math.cos(a) * 0.32,
-          0.14,
-          Math.sin(a) * 0.32,
-        ]);
-      }
-      parts.push(
-        [blob(1.35), 0xffe9a6, 0, 3.55, 0],
-        [blob(0.9), 0xffd45e, 0.95, 3.15, 0.3],
-        [blob(0.86), 0xffd45e, -0.9, 3.2, -0.25],
-        [blob(0.8), 0xfff3c8, 0.1, 3.1, -0.95],
-        [blob(0.78), 0x9fe8ff, -0.15, 3.15, 0.95],
-        [blob(0.72), 0xfffbe0, 0.4, 4.2, 0.3],
-        [blob(0.66), 0xffe9a6, -0.5, 4.15, -0.2],
-        [blob(0.5), 0xffffff, 0, 4.75, 0]
-      );
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2 + 0.3;
-        parts.push([
-          blade(1.7, 0.24, 1.15, 0.3, a),
-          i % 3 ? 0xffe9a6 : 0x9fe8ff,
-          0,
-          3.4 + (i % 4) * 0.18,
-        ]);
-      }
-      for (let i = 0; i < 12; i++) {
-        const a = i * 2.399;
-        const r = 1.4 + (i % 4) * 0.22;
-        parts.push([
-          ico(0.1 + (i % 3) * 0.03),
-          i % 2 ? 0xfff3c8 : 0x8fdcff,
-          Math.cos(a) * r,
-          3.5 + (i % 5) * 0.38,
-          Math.sin(a) * r,
-        ]);
-      }
-      return merge(parts);
-    })();
-    const stumpGeo = merge([
-      [cyl(0.3, 0.38, 0.4), 0x7a5232, 0, 0.2],
-      [cyl(0.27, 0.27, 0.04), 0xd2a76b, 0, 0.42],
-    ]);
+    const pine = makePine(rand);
+    const burnt = makeBurnt(rand);
+    const palm = makePalm(rand);
+    const cedar = makeCedar(rand);
+    const avallon = makeAvallon(rand);
+    const stumpGeo = makeStump(rand);
     const treeGeo: Record<TreeTypeId, THREE.BufferGeometry> = {
       leafy,
       oak,
