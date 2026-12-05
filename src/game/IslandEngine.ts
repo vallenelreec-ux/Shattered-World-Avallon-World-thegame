@@ -2277,6 +2277,193 @@ export class IslandEngine {
   }
 
 
+  private buildRocksAndGrass(
+    addRock: (
+      geo: THREE.BufferGeometry,
+      p: { x: number; z: number },
+      s: number,
+      res: 'ore' | 'stone'
+    ) => void
+  ): {
+    wind: { value: number };
+    swayMat: () => THREE.MeshStandardMaterial;
+  } {
+    // Rocks & swaying grass/flowers
+    const rockGeo = this.merge([
+      [new THREE.DodecahedronGeometry(0.8, 0), 0x8d9298, 0, 0.35],
+      [new THREE.DodecahedronGeometry(0.45, 0), 0x767b82, 0.65, 0.2, 0.3],
+    ]);
+    for (let i = 0; i < 55; i++) {
+      const p = this.place(2.2, 2, (x, z) => {
+        const r = this.regionOf(x, z);
+        return (
+          (r === 'forest' || r === 'plains') &&
+          !this.onPath(x, z, 2) &&
+          Math.hypot(x - BEACH.x, z - BEACH.z) > 5
+        );
+      });
+      if (!p) continue;
+      addRock(rockGeo, p, 0.6 + this.rand() * 0.7, 'stone');
+    }
+
+    const wind = { value: 0 };
+    const swayMat = () => {
+      const m = this.lowMat();
+      m.side = THREE.DoubleSide;
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.wind = wind;
+        sh.vertexShader =
+          'uniform float wind;\n' +
+          sh.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat k=sin(wind+instanceMatrix[3].x*.7+instanceMatrix[3].z*.5)*position.y*.16;transformed.x+=k;transformed.z+=k*.6;\n#endif'
+          );
+      };
+      return m;
+    };
+    const scatter = (
+      geo: THREE.BufferGeometry,
+      count: number,
+      test: (x: number, z: number) => boolean,
+      still = false,
+      runtimePlacementType = 'unclassified'
+    ) => {
+      const cells = new Map<string, THREE.Matrix4[]>();
+      const d = new THREE.Object3D();
+      const mat = still ? this.lowMat() : swayMat();
+      let n = 0;
+      for (let i = 0; i < count * 12 && n < count; i++) {
+        const x = (this.rand() - 0.5) * 122;
+        const z = (this.rand() - 0.5) * 122;
+        if (!this.insideIsland(x, z, 1) || !test(x, z)) continue;
+        d.position.set(x, 0, z);
+        d.rotation.y = this.rand() * 6;
+        d.scale.setScalar(0.6 + this.rand() * 0.8);
+        d.updateMatrix();
+        const key = `${Math.floor(x / 20)},${Math.floor(z / 20)}`;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key)!.push(d.matrix.clone());
+        n++;
+      }
+      for (const [key, list] of cells) {
+        const [i, j] = key.split(',').map(Number);
+        const g = geo.clone();
+        g.boundingSphere = new THREE.Sphere(
+          new THREE.Vector3(i * 20 + 10, 0, j * 20 + 10),
+          16
+        );
+        const mesh = new THREE.InstancedMesh(g, mat, list.length);
+        list.forEach((m, k) => mesh.setMatrixAt(k, m));
+        if (import.meta.env.DEV) {
+          registerRuntimePlacement(mesh, {
+            id: `scatter:${runtimePlacementType}:${key}`,
+            type: runtimePlacementType,
+          });
+        }
+        mesh.receiveShadow = true;
+        this.scene.add(mesh);
+      }
+    };
+
+    const tuft = (
+      n: number,
+      len: number,
+      wide: number,
+      rise: number,
+      droop: number,
+      colors: number[]
+    ) =>
+      this.merge(
+        Array.from({ length: n }, (_, i) => [
+          this.blade(len * (0.7 + (i % 3) * 0.2), wide, rise * (0.75 + (i % 2) * 0.35), droop, i * 2.4, 2, false),
+          colors[i % colors.length],
+          0,
+          0,
+          0,
+        ])
+      );
+    const flower = (c: number) => {
+      const parts: MergePart[] = [
+        [this.cyl(0.015, 0.02, 0.34, 4), 0x4d8a33, 0, 0.17],
+        [this.blade(0.2, 0.06, 0.1, 0.06, 0.5), 0x5fa23d, 0, 0.05],
+        [this.blade(0.18, 0.05, 0.09, 0.06, 3.6), 0x5fa23d, 0, 0.08],
+        [this.ico(0.045), 0xf6c93b, 0, 0.37],
+      ];
+      for (let i = 0; i < 6; i++) {
+        parts.push([
+          this.blade(0.15, 0.055, 0.04, 0.02, (i / 6) * Math.PI * 2),
+          c,
+          0,
+          0.35,
+        ]);
+      }
+      return this.merge(parts);
+    };
+    const grassy = (x: number, z: number) => {
+      const r = this.regionOf(x, z);
+      return this.free(x, z) && (r === 'forest' || (r === 'farm' && !this.inYard(x, z)));
+    };
+    const plain = (x: number, z: number) =>
+      this.regionOf(x, z) === 'plains' && this.free(x, z);
+    const woods = (x: number, z: number) =>
+      this.regionOf(x, z) === 'forest' && this.free(x, z);
+
+    scatter(tuft(7, 0.36, 0.035, 0.55, 0.1, [0x7fc24e, 0x5f9e3c, 0x8fcf58]), 1900, grassy, false, 'grass-short');
+    scatter(tuft(9, 0.5, 0.035, 1.05, 0.25, [0xf4ee8a, 0xd8e66c, 0xfff59a, 0xc4da62]), 1700, plain, false, 'grass-plains');
+    scatter(tuft(9, 0.75, 0.13, 0.6, 0.45, [0x3f8f3a, 0x55a845, 0x2f7a35]), 330, woods, false, 'grass-forest');
+    scatter(
+      this.merge([
+        [this.blob(0.45), 0x3f8636, 0, 0.3],
+        [this.blob(0.32), 0x58a343, 0.36, 0.22, 0.12],
+        [this.blob(0.3), 0x347530, -0.32, 0.2, -0.12],
+        [this.ico(0.06), 0xd9433a, 0.18, 0.6, 0.2],
+        [this.ico(0.06), 0xd9433a, -0.2, 0.45, 0.18],
+        [this.ico(0.06), 0xd9433a, 0.45, 0.4, -0.05],
+      ]),
+      170,
+      (x, z) => woods(x, z) || (plain(x, z) && this.rand() < 0.3),
+      true,
+      'berry-bush'
+    );
+    scatter(
+      this.merge([
+        [this.cyl(0.05, 0.07, 0.22, 6), 0xf0e6d2, 0, 0.11],
+        [this.cone(0.18, 0.16, 8), 0xc8402f, 0, 0.28],
+        [this.cyl(0.035, 0.045, 0.13, 6), 0xf0e6d2, 0.2, 0.065, 0.08],
+        [this.cone(0.11, 0.1, 7), 0xd9573a, 0.2, 0.17, 0.08],
+        [this.ico(0.025), 0xfff4e0, 0.06, 0.32, 0.07],
+      ]),
+      120,
+      woods,
+      true,
+      'forest-flower'
+    );
+    for (const [c, n] of [
+      [0xf2e36b, 240],
+      [0xe8705f, 170],
+      [0xa98be8, 160],
+    ]) {
+      scatter(
+        flower(c),
+        n,
+        (x, z) => plain(x, z) || (c !== 0xa98be8 && grassy(x, z) && this.rand() < 0.25),
+        false,
+        `flower-${c.toString(16)}`
+      );
+    }
+    scatter(
+      this.merge([[this.ico(0.12), 0x2b2626, 0, 0.04]]),
+      260,
+      (x, z) => this.regionOf(x, z) === 'volcano' && this.free(x, z),
+      true,
+      'volcanic-rubble'
+    );
+    scatter(this.merge([[this.ico(0.1), 0xf3ead7, 0, 0.04]]), 220, (x, z) => this.isSand(x, z), true, 'beach-pebbles');
+
+    return { wind, swayMat };
+  }
+
+
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
@@ -2471,177 +2658,7 @@ export class IslandEngine {
 
     this.buildForest(treeGeo, addTree);
 
-    // Rocks & swaying grass/flowers
-    const rockGeo = merge([
-      [new THREE.DodecahedronGeometry(0.8, 0), 0x8d9298, 0, 0.35],
-      [new THREE.DodecahedronGeometry(0.45, 0), 0x767b82, 0.65, 0.2, 0.3],
-    ]);
-    for (let i = 0; i < 55; i++) {
-      const p = place(2.2, 2, (x, z) => {
-        const r = this.regionOf(x, z);
-        return (
-          (r === 'forest' || r === 'plains') &&
-          !onPath(x, z, 2) &&
-          Math.hypot(x - BEACH.x, z - BEACH.z) > 5
-        );
-      });
-      if (!p) continue;
-      addRock(rockGeo, p, 0.6 + rand() * 0.7, 'stone');
-    }
-
-    const wind = { value: 0 };
-    const swayMat = () => {
-      const m = lowMat();
-      m.side = THREE.DoubleSide;
-      m.onBeforeCompile = (sh) => {
-        sh.uniforms.wind = wind;
-        sh.vertexShader =
-          'uniform float wind;\n' +
-          sh.vertexShader.replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat k=sin(wind+instanceMatrix[3].x*.7+instanceMatrix[3].z*.5)*position.y*.16;transformed.x+=k;transformed.z+=k*.6;\n#endif'
-          );
-      };
-      return m;
-    };
-    const scatter = (
-      geo: THREE.BufferGeometry,
-      count: number,
-      test: (x: number, z: number) => boolean,
-      still = false,
-      runtimePlacementType = 'unclassified'
-    ) => {
-      const cells = new Map<string, THREE.Matrix4[]>();
-      const d = new THREE.Object3D();
-      const mat = still ? lowMat() : swayMat();
-      let n = 0;
-      for (let i = 0; i < count * 12 && n < count; i++) {
-        const x = (rand() - 0.5) * 122;
-        const z = (rand() - 0.5) * 122;
-        if (!this.insideIsland(x, z, 1) || !test(x, z)) continue;
-        d.position.set(x, 0, z);
-        d.rotation.y = rand() * 6;
-        d.scale.setScalar(0.6 + rand() * 0.8);
-        d.updateMatrix();
-        const key = `${Math.floor(x / 20)},${Math.floor(z / 20)}`;
-        if (!cells.has(key)) cells.set(key, []);
-        cells.get(key)!.push(d.matrix.clone());
-        n++;
-      }
-      for (const [key, list] of cells) {
-        const [i, j] = key.split(',').map(Number);
-        const g = geo.clone();
-        g.boundingSphere = new THREE.Sphere(
-          new THREE.Vector3(i * 20 + 10, 0, j * 20 + 10),
-          16
-        );
-        const mesh = new THREE.InstancedMesh(g, mat, list.length);
-        list.forEach((m, k) => mesh.setMatrixAt(k, m));
-        if (import.meta.env.DEV) {
-          registerRuntimePlacement(mesh, {
-            id: `scatter:${runtimePlacementType}:${key}`,
-            type: runtimePlacementType,
-          });
-        }
-        mesh.receiveShadow = true;
-        scene.add(mesh);
-      }
-    };
-
-    const tuft = (
-      n: number,
-      len: number,
-      wide: number,
-      rise: number,
-      droop: number,
-      colors: number[]
-    ) =>
-      merge(
-        Array.from({ length: n }, (_, i) => [
-          blade(len * (0.7 + (i % 3) * 0.2), wide, rise * (0.75 + (i % 2) * 0.35), droop, i * 2.4, 2, false),
-          colors[i % colors.length],
-          0,
-          0,
-          0,
-        ])
-      );
-    const flower = (c: number) => {
-      const parts: MergePart[] = [
-        [cyl(0.015, 0.02, 0.34, 4), 0x4d8a33, 0, 0.17],
-        [blade(0.2, 0.06, 0.1, 0.06, 0.5), 0x5fa23d, 0, 0.05],
-        [blade(0.18, 0.05, 0.09, 0.06, 3.6), 0x5fa23d, 0, 0.08],
-        [ico(0.045), 0xf6c93b, 0, 0.37],
-      ];
-      for (let i = 0; i < 6; i++) {
-        parts.push([
-          blade(0.15, 0.055, 0.04, 0.02, (i / 6) * Math.PI * 2),
-          c,
-          0,
-          0.35,
-        ]);
-      }
-      return merge(parts);
-    };
-    const grassy = (x: number, z: number) => {
-      const r = this.regionOf(x, z);
-      return free(x, z) && (r === 'forest' || (r === 'farm' && !inYard(x, z)));
-    };
-    const plain = (x: number, z: number) =>
-      this.regionOf(x, z) === 'plains' && free(x, z);
-    const woods = (x: number, z: number) =>
-      this.regionOf(x, z) === 'forest' && free(x, z);
-
-    scatter(tuft(7, 0.36, 0.035, 0.55, 0.1, [0x7fc24e, 0x5f9e3c, 0x8fcf58]), 1900, grassy, false, 'grass-short');
-    scatter(tuft(9, 0.5, 0.035, 1.05, 0.25, [0xf4ee8a, 0xd8e66c, 0xfff59a, 0xc4da62]), 1700, plain, false, 'grass-plains');
-    scatter(tuft(9, 0.75, 0.13, 0.6, 0.45, [0x3f8f3a, 0x55a845, 0x2f7a35]), 330, woods, false, 'grass-forest');
-    scatter(
-      merge([
-        [blob(0.45), 0x3f8636, 0, 0.3],
-        [blob(0.32), 0x58a343, 0.36, 0.22, 0.12],
-        [blob(0.3), 0x347530, -0.32, 0.2, -0.12],
-        [ico(0.06), 0xd9433a, 0.18, 0.6, 0.2],
-        [ico(0.06), 0xd9433a, -0.2, 0.45, 0.18],
-        [ico(0.06), 0xd9433a, 0.45, 0.4, -0.05],
-      ]),
-      170,
-      (x, z) => woods(x, z) || (plain(x, z) && rand() < 0.3),
-      true,
-      'berry-bush'
-    );
-    scatter(
-      merge([
-        [cyl(0.05, 0.07, 0.22, 6), 0xf0e6d2, 0, 0.11],
-        [cone(0.18, 0.16, 8), 0xc8402f, 0, 0.28],
-        [cyl(0.035, 0.045, 0.13, 6), 0xf0e6d2, 0.2, 0.065, 0.08],
-        [cone(0.11, 0.1, 7), 0xd9573a, 0.2, 0.17, 0.08],
-        [ico(0.025), 0xfff4e0, 0.06, 0.32, 0.07],
-      ]),
-      120,
-      woods,
-      true,
-      'forest-flower'
-    );
-    for (const [c, n] of [
-      [0xf2e36b, 240],
-      [0xe8705f, 170],
-      [0xa98be8, 160],
-    ]) {
-      scatter(
-        flower(c),
-        n,
-        (x, z) => plain(x, z) || (c !== 0xa98be8 && grassy(x, z) && rand() < 0.25),
-        false,
-        `flower-${c.toString(16)}`
-      );
-    }
-    scatter(
-      merge([[ico(0.12), 0x2b2626, 0, 0.04]]),
-      260,
-      (x, z) => this.regionOf(x, z) === 'volcano' && free(x, z),
-      true,
-      'volcanic-rubble'
-    );
-    scatter(merge([[ico(0.1), 0xf3ead7, 0, 0.04]]), 220, (x, z) => this.isSand(x, z), true, 'beach-pebbles');
+    const { wind, swayMat } = this.buildRocksAndGrass(addRock);
 
     // Healing herbs
     const herbParts: MergePart[] = [];
