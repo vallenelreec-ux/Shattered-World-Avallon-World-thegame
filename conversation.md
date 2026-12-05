@@ -325,3 +325,12 @@
 - نقلت عرض ضربة اللاعب الأساسية ومضاعف Crit للنتيجة المشتركة؛ ما تبدل لا damage ولا cooldown ولا resource ولا attack timing ولا skill.
 - وثقت المسارات والباسلاين فـ`docs/UNIFIED-STAT-ARCHITECTURE.md`، وزدت `scripts/verify-unified-stats.ts` للمقارنة الدقيقة.
 - التحقق: 2,488,320 حالة equipment/buff بين المستويات 1–20 مطابقة للصيغ القديمة؛ baseline hash للفئات فالمستويات 1/10/20 مطابق. `npm run lint` و`npm run build` نجحو، مع تحذيرات Vite الموجودة على config وحجم bundle.
+
+
+## 2026-12-05
+
+### vibe (Mistral) - تحقّقات حتمية للحفظ والمهارات
+- القرار: تنفيذ البند الآمن رقم 2 من تقرير التدقيق: إضافة تحقّقات حتمية قبل التوسع. تثبيت سلوك ترحيل الحفظ الحالي كـ fixtures (51 فحصاً)، وتثبيت بيانات المهارات (تكاليف/تهدئة/رتب) كـ baseline (116 فحصاً)، مع دمجها في npm run verify.
+- الإصلاحات المرافقة في loadGameState: (1) weaponType غير صالح كان يتخطى بقية خطوات الترحيل بصمت، الآن يرجع إلى sword؛ (2) استيراد مفاتيح island-* القديمة كان كوداً ميتاً بعد إضافة دمج العناصر مع الافتراضيات، عاد يعمل للمفاتيح الغائبة من الحفظ.
+- الملفات: scripts/verify-save-migration.ts، scripts/verify-skills.ts، src/game/store.ts، package.json.
+- الحالة: تم - npm run verify (zones + saves + stats + skills + targeting) و npm run lint و npm run build كلها ناجحة.
