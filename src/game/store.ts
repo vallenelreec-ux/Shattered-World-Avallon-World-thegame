@@ -138,6 +138,19 @@ export function loadGameState(saveKey = SAVE_KEY): GameSaveState {
       const parsed = JSON.parse(raw) as Partial<GameSaveState>;
       Object.assign(fresh, parsed);
       fresh.items = { ...createFreshState().items, ...(parsed.items || {}) };
+      // Legacy prototype saves kept every item under its own island-* key.
+      // Only keys absent from the parsed save import the legacy value.
+      (Object.keys(ITEMS) as ItemId[]).forEach((k) => {
+        if (parsed.items?.[k] === undefined) {
+          let legacy = 0;
+          try {
+            legacy = Number(localStorage.getItem(`island-${k}`) || 0) || 0;
+          } catch {
+            legacy = 0;
+          }
+          fresh.items[k] = legacy;
+        }
+      });
       const defaultCrafts = createFreshState().crafts;
       fresh.crafts = {
         woodcutting: { ...defaultCrafts.woodcutting, ...(parsed.crafts?.woodcutting || {}) },
@@ -163,6 +176,8 @@ export function loadGameState(saveKey = SAVE_KEY): GameSaveState {
       };
       if (parsed.weaponType && WEAPONS[parsed.weaponType]) {
         fresh.weaponType = parsed.weaponType;
+      } else {
+        fresh.weaponType = 'sword';
       }
       if (parsed.weaponChosen === undefined) {
         fresh.weaponChosen =
@@ -192,19 +207,6 @@ export function loadGameState(saveKey = SAVE_KEY): GameSaveState {
   } catch {
     // fallback cleanly to fresh state
   }
-
-  // Backward-compat legacy keys from early prototype
-  (Object.keys(ITEMS) as ItemId[]).forEach((k) => {
-    if (fresh.items[k] === undefined) {
-      let legacy = 0;
-      try {
-        legacy = Number(localStorage.getItem(`island-${k}`) || 0) || 0;
-      } catch {
-        legacy = 0;
-      }
-      fresh.items[k] = legacy;
-    }
-  });
 
   if (!Array.isArray(fresh.chest)) fresh.chest = [];
   while (fresh.chest.length < fresh.cap) fresh.chest.push(null);

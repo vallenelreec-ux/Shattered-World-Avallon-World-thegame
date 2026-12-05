@@ -9,8 +9,12 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "verify": "npm run verify:zones && npm run verify:saves && npm run verify:stats && npm run verify:targeting",
     "verify:zones": "tsx scripts/verify-zones.ts",
-    "verify:manifest": "node scripts/compare-island-manifests.mjs"
+    "verify:manifest": "node scripts/compare-island-manifests.mjs",
+    "verify:saves": "tsx scripts/verify-save-migration.ts",
+    "verify:stats": "tsx scripts/verify-unified-stats.ts",
+    "verify:targeting": "tsx scripts/verify-targeting.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
