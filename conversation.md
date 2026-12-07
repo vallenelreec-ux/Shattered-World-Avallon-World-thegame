@@ -325,3 +325,33 @@
 - نقلت عرض ضربة اللاعب الأساسية ومضاعف Crit للنتيجة المشتركة؛ ما تبدل لا damage ولا cooldown ولا resource ولا attack timing ولا skill.
 - وثقت المسارات والباسلاين فـ`docs/UNIFIED-STAT-ARCHITECTURE.md`، وزدت `scripts/verify-unified-stats.ts` للمقارنة الدقيقة.
 - التحقق: 2,488,320 حالة equipment/buff بين المستويات 1–20 مطابقة للصيغ القديمة؛ baseline hash للفئات فالمستويات 1/10/20 مطابق. `npm run lint` و`npm run build` نجحو، مع تحذيرات Vite الموجودة على config وحجم bundle.
+
+
+## 2026-12-05
+
+### vibe (Mistral) - تحقّقات حتمية للحفظ والمهارات
+- القرار: تنفيذ البند الآمن رقم 2 من تقرير التدقيق: إضافة تحقّقات حتمية قبل التوسع. تثبيت سلوك ترحيل الحفظ الحالي كـ fixtures (51 فحصاً)، وتثبيت بيانات المهارات (تكاليف/تهدئة/رتب) كـ baseline (116 فحصاً)، مع دمجها في npm run verify.
+- الإصلاحات المرافقة في loadGameState: (1) weaponType غير صالح كان يتخطى بقية خطوات الترحيل بصمت، الآن يرجع إلى sword؛ (2) استيراد مفاتيح island-* القديمة كان كوداً ميتاً بعد إضافة دمج العناصر مع الافتراضيات، عاد يعمل للمفاتيح الغائبة من الحفظ.
+- الملفات: scripts/verify-save-migration.ts، scripts/verify-skills.ts، src/game/store.ts، package.json.
+- الحالة: تم - npm run verify (zones + saves + stats + skills + targeting) و npm run lint و npm run build كلها ناجحة.
+
+### vibe (Mistral) - بداية تقطيع IslandEngine خطوات محافظة
+- القرار: تنفيذ البند الآمن رقم 6: استخراجات صغيرة تحافظ على السلوك تماماً، كل خطوة في commit منفصل مع npm run verify وlint وbuild بعد كل خطوة. لا شيء يلمس ترتيب نداءات RNG أو بناء المشهد.
+- الخطوات: (1) أنواع الكيانات والثوابت إلى engineEntities.ts؛ (2) مساعدات الاستهداف إلى targeting.ts كدوال صِرفة مع فحوص جديدة؛ (3) تجميع anchors/entities للـ manifest إلى islandRuntimeManifest.ts؛ (4) تجميع لقطة الـ HUD إلى hudSnapshot.ts كدالة صِرفة.
+- النتيجة: IslandEngine من 5862 إلى 5608 سطراً، مع فواصل واضحة (وحدات صِرفة قابلة للاختبار) قبل التعامل مع initScene الضخم.
+- الحالة: تم - كل الفحوص ناجحة، والخطوة التالية المقترحة هي استخراج أنظمة initScene كتلة كتلة (terrain ثم scatter) بعد مقارنة manifest المتصفح.
+
+### vibe (Mistral) - استخراج أنظمة initScene الأولى (خطوتا 5-7)
+- القرار: متابعة التقطيع داخل initScene مع قاعدة صارمة: تمرير rand صراحة للدوال المستخرجة، والحفاظ على نفس ترتيب التعريف/التقييم كي يبقى تسلسل rand() متطابقاً بتّياً.
+- الخطوات: (5) مصانع الهندسة الصِرفة (blob/blade/merge/lowMat/cyl/cone/ico/box) إلى sceneBuilders.ts؛ (6) مصانع الأشجار السبعة (leafy/pine/burnt/palm/cedar/avallon/stump) بنفس الملف؛ (7) كتلة الأرضي كاملة إلى makeGroundMesh مع تمرير isSand/regionOf/edge كـ closures.
+- الحماية: wrappers بنفس الأسماء داخل initScene تُبقي مواضع النداءات كما هي؛ lint وverify وbuild ناجحة بعد كل خطوة.
+- تنبيه: هذه الخطوات تلمس بناء المشهد، والأمان الكامل يتطلب مقارنة manifest من المتصفح (تصدير قبل/بعد) قبل الدمج النهائي.
+- الحالة: تم - IslandEngine الآن 5297 سطراً (كان 5862).
+
+### vibe (Mistral) - استخراج كتل بناء المشهد من initScene (خطوات 9-18)
+- القرار: متابعة التقطيع المحافظ بعد ترقية المساعدات إلى أعضاء صف (خطوة 8): نقل كل كتلة بناء مشهد حرفيًا إلى دالة خاصة تُستدعى في نفس موضعها بالضبط داخل initScene، مع إعادة أي مرجع تستخدمه حلقة الرسم في القيمة المرجعة. لا تغيير في ترتيب نداءات rand().
+- الخطوات: (9) buildVolcano — الجبل وبرك الحمم والخامات والأشجار المتفحمة؛ (10) buildFarm — البيت وسور المزرعة والبوابة وبالات القش (تُعيد house وwallMat)؛ (11) buildForest — محيط الجزيرة وأشجار الغربلة/النخيل/الأرز/أفالون؛ (12) buildRocksAndGrass — الصخور ونظام scatter المتمايل (تُعيد wind وswayMat)؛ (13) buildHerbs؛ (14) usable كعضو صف + buildHero + buildNpcsAndEnemies (ذئاب/غوبلن/غولمات/زعيم/غزلان)؛ (15) buildHouseInterior — أرضية وجدران وصندوق وطهو وأبواب (تُعيد ovenLight)؛ (16) buildWell — البئر والدلو والحبل (تُعيد WELL/ripple/ring/bucket/rope)؛ (17) buildPlots — 24 حوضًا وهندسة المحاصيل (تُعيد plots/soil*/young/ripe/marks)؛ (18) buildMarketStall؛ ثم setupResizeObserver وbuildBaseMinimap.
+- الحماية: مقارنة آلية لكل جسم مُستخرج بعد تطبيع بادئة this. — مطابقة حرفية 100% في كل الخطوات؛ npm run verify (zones + saves 51 + stats + skills 116 + targeting) وlint وbuild ناجحة بعد كل خطوة، وcommit منفصل لكل خطوة.
+- النتيجة: IslandEngine من 5,366 إلى 5,516 سطرًا (الزيادة من توقيعات الدوال) لكن initScene أصبح تسلسل استدعاءات بناء فقط؛ كل منطق البناء الآن دوال خاصة قابلة للاختبار.
+- المتبقي: كتل التفاعل وحلقة الرسم (Raycasting & Pointer movement، damageWolf، Main Render Loop) — تتشابك مع متغيرات كثيرة وتحتاج خطوة تحليل مستقلة.
+- تنبيه: يظل التحقق من manifest المتصفح (تصدير قبل/بعد ومقارنته) شرطًا للدمج النهائي.

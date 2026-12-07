@@ -38,13 +38,35 @@ import {
   type ClassId as PlayableClassId,
 } from '../gameplay/classes';
 import {
+  collectRuntimeManifestEntities,
   createIslandRuntimeManifest,
   downloadIslandRuntimeManifest,
+  getRuntimeManifestAnchors,
   registerRuntimePlacement,
 } from './islandRuntimeManifest';
 import { createIslandBenchmarkRecorder, type IslandBenchmarkOptions } from './islandBenchmark';
 import { makeId, resetIdCounter } from './ids';
+import {
+  makeAvallon,
+  makeBlade,
+  makeBlob,
+  makeBox,
+  makeBurnt,
+  makeCedar,
+  makeCone,
+  makeCyl,
+  makeIco,
+  makeLeafyTree,
+  makeLowMat,
+  makePalm,
+  makePine,
+  makeStump,
+  makeGroundMesh,
+  mergeParts,
+  type MergePart,
+} from './sceneBuilders';
 import { tClass, tItem, tNpc, tr } from './i18n';
+import { buildHudSnapshot } from './hudSnapshot';
 import { ENEMY_STATS, type EnemyKind } from '../gameplay/enemies/stats';
 import {
   edgeRadius,
@@ -57,6 +79,8 @@ import {
 import type { GameStore } from './store';
 import {
   TargetLock,
+  buildTargetCandidates,
+  nearestEnemy,
   type TargetCandidate,
   type TargetPriority,
 } from './targeting';
@@ -71,166 +95,28 @@ import type {
   TreeTypeId,
 } from './types';
 
-const TARGET_LOCK_RANGE = 16;
+import { TARGET_LOCK_RANGE } from './engineEntities';
 
-interface SolidCircle {
-  id: string;
-  x: number;
-  z: number;
-  r: number;
-  down?: number;
-}
+const ENGINE_PATHS = [
+  [-27, 46, -27, -15],
+  [-27, 6, 26, 6],
+  [26, 6, 26, 28],
+  [26, 6, 18, -17],
+];
 
-interface TreeObj extends SolidCircle {
-  type: TreeTypeId;
-  g: THREE.Group;
-  m: THREE.Mesh;
-  stump: THREE.Mesh;
-  hp: number;
-  down: number;
-  shake: number;
-  pending?: boolean;
-}
-
-interface NodeObj extends SolidCircle {
-  kind: 'ore' | 'herb';
-  res: 'ore' | 'stone' | 'herb';
-  m: THREE.Mesh;
-  hp: number;
-  down: number;
-  shake: number;
-  s: number;
-  pending?: boolean;
-}
-
-interface UsableTarget {
-  id: string;
-  x: number;
-  z: number;
-  reach: number;
-  label: () => string;
-  act: () => void;
-  indoor: boolean;
-}
-
-
-interface WolfEntity {
-  id: string;
-  kind: EnemyKind;
-  level: number;
-  def: number;
-  baseDmg: number;
-  heavyDmg: number;
-  xpReward: number;
-  m: WolfRig;
-  mats: Set<THREE.MeshStandardMaterial>;
-  plate: MobaNameplate;
-  home: { x: number; z: number };
-  hp: number;
-  maxHp: number;
-  bossPhase: number;
-  dead: number;
-  flash: number;
-  cool: number;
-  hitIn: number;
-  dmg: number;
-  wander: { x: number; z: number } | null;
-  wait: number;
-  angry: boolean;
-  slowUntil: number;
-  stunUntil: number;
-  lastCombatAt: number;
-}
-
-interface ChipParticle {
-  id: string;
-  m: THREE.Mesh;
-  v: THREE.Vector3;
-  life: number;
-}
-
-interface ProjectileEntity {
-  id: string;
-  mesh: THREE.Object3D;
-  kind:
-    | 'arrow'
-    | 'pierce_arrow'
-    | 'slow_arrow'
-    | 'staff_bolt'
-    | 'fireball'
-    | 'arcane_bolt'
-    | 'bone_spear'
-    | 'throwing_dagger';
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  dmg: number;
-  radius: number;
-  pierce: boolean;
-  aoeRadius: number;
-  slowMs: number;
-  hitWolves: Set<WolfEntity>;
-  life: number;
-  isBasic: boolean;
-  trailTimer?: number;
-}
-
-interface SkyStrikeEntity {
-  id: string;
-  mesh: THREE.Object3D;
-  ring: THREE.Mesh;
-  tx: number;
-  tz: number;
-  delay: number;
-  totalDelay: number;
-  radius: number;
-  dmg: number;
-  healOnHit: boolean;
-}
-
-interface HunterTrapEntity {
-  id: string;
-  mesh: THREE.Group;
-  x: number;
-  z: number;
-  dmg: number;
-  life: number;
-}
-
-interface SummonEntity {
-  id: string;
-  kind: 'skeleton' | 'wolf';
-  rig: CompanionRig;
-  life: number;
-  cool: number;
-  dmg: number;
-}
-
-interface PendingStrike {
-  id: string;
-  at: number;
-  r: number;
-  arc: number;
-  n: number;
-  ahead: number;
-  healOnHit?: boolean;
-  isBasic?: boolean;
-  stunMs?: number;
-  slowMs?: number;
-  vfxColor?: number;
-  vfxSlash?: {
-    color: number;
-    wide?: boolean;
-    tilt?: number;
-    scale?: number;
-    spinSign?: number;
-  };
-  vfxRing?: number;
-  vfxSpikes?: number;
-  vfxShake?: number;
-  knockback?: number;
-}
+import type {
+  ChipParticle,
+  HunterTrapEntity,
+  NodeObj,
+  PendingStrike,
+  ProjectileEntity,
+  SkyStrikeEntity,
+  SolidCircle,
+  SummonEntity,
+  TreeObj,
+  UsableTarget,
+  WolfEntity,
+} from './engineEntities';
 
 export class IslandEngine {
   private container: HTMLElement;
@@ -510,93 +396,20 @@ export class IslandEngine {
   }
 
   private getRuntimeManifestAnchors() {
-    return [
-      { id: 'beach_spawn', type: 'spawn', x: BEACH.x, z: BEACH.z },
-      { id: 'elder', type: 'npc', x: NPCS.elder.x, z: NPCS.elder.z },
-      { id: 'farm', type: 'landmark', x: FARM.x, z: FARM.z },
-      { id: 'house', type: 'building', x: FARM.x - 4, z: FARM.z - 7 },
-      { id: 'house_door', type: 'entrance', x: FARM.x - 4, z: FARM.z - 7 + 4.3 },
-      { id: 'room', type: 'interior_anchor', x: ROOM.x, z: ROOM.z },
-      { id: 'room_door', type: 'interior_entrance', x: ROOM.x + 1, z: ROOM.z + 3.2 },
-      { id: 'well', type: 'landmark', x: FARM.x + 6, z: FARM.z + 2 },
-      { id: 'farm_gate', type: 'entrance', x: FARM.x + 1, z: FARM.z + 15 },
-      { id: 'salem', type: 'npc', x: NPCS.salem.x, z: NPCS.salem.z },
-      { id: 'arthur', type: 'npc', x: NPCS.arthur.x, z: NPCS.arthur.z },
-      { id: 'volcano', type: 'landmark', x: VOLCANO.x, z: VOLCANO.z },
-    ];
+    return getRuntimeManifestAnchors();
   }
 
+
   private getRuntimeManifestEntities() {
-    const classify = (x: number, z: number) => zoneAt(x, z);
-    const vector = (v: THREE.Vector3) => ({ x: v.x, y: v.y, z: v.z });
-    const euler = (v: THREE.Euler) => ({ x: v.x, y: v.y, z: v.z });
-    const scale = (v: THREE.Vector3) => ({ x: v.x, y: v.y, z: v.z });
-    const trees = this.trees.map((tree) => ({
-      id: tree.id,
-      type: 'tree',
-      position: { x: tree.g.position.x, y: tree.g.position.y, z: tree.g.position.z },
-      rotation: euler(tree.g.rotation),
-      scale: scale(tree.g.scale),
-      region: classify(tree.x, tree.z),
-      properties: {
-        treeType: tree.type,
-        resource: TREE_TYPES[tree.type].woodItem,
-        tier: TREE_TYPES[tree.type].tier,
-        requiredLevel: TREE_TYPES[tree.type].requiredLevel,
-        hp: TREE_TYPES[tree.type].hp,
-        currentHp: tree.hp,
-        radius: tree.r,
-        depleted: Boolean(tree.down),
-      },
-    }));
-    const resources = this.nodes.map((node) => ({
-      id: node.id,
-      type: node.kind === 'herb' ? 'herb' : 'resource-node',
-      position: { x: node.m.position.x, y: node.m.position.y, z: node.m.position.z },
-      rotation: euler(node.m.rotation),
-      scale: scale(node.m.scale),
-      region: classify(node.x, node.z),
-      properties: {
-        nodeKind: node.kind,
-        resource: node.res,
-        hp: node.hp,
-        radius: node.r,
-        depleted: Boolean(node.down),
-      },
-    }));
-    const enemies = this.wolves.map((enemy) => ({
-      id: enemy.id,
-      type: 'enemy',
-      position: { x: enemy.home.x, y: 0, z: enemy.home.z },
-      runtimePosition: vector(enemy.m.position),
-      rotation: euler(enemy.m.rotation),
-      scale: scale(enemy.m.scale),
-      region: classify(enemy.home.x, enemy.home.z),
-      properties: {
-        enemyKind: enemy.kind,
-        level: enemy.level,
-        maxHp: enemy.maxHp,
-        currentHp: enemy.hp,
-        homePositionIsPlacement: true,
-      },
-    }));
-    const npcs = this.npcs.map(({ id, rig }) => ({
-      id: `npc:${id}`,
-      type: 'npc',
-      position: vector(rig.position),
-      rotation: euler(rig.rotation),
-      scale: scale(rig.scale),
-      region: classify(rig.position.x, rig.position.z),
-    }));
-    const lava = this.lavaPools.map((pool) => ({
-      id: pool.id,
-      type: 'lava-pool',
-      position: { x: pool.x, y: 0, z: pool.z },
-      region: classify(pool.x, pool.z),
-      properties: { radius: pool.r },
-    }));
-    return [...trees, ...resources, ...enemies, ...npcs, ...lava];
+    return collectRuntimeManifestEntities({
+      trees: this.trees,
+      nodes: this.nodes,
+      wolves: this.wolves,
+      npcs: this.npcs,
+      lavaPools: this.lavaPools,
+    });
   }
+
 
   public setMinimapCanvas(canvas: HTMLCanvasElement | null): void {
     this.minimapCanvas = canvas;
@@ -1721,37 +1534,13 @@ export class IslandEngine {
   }
 
   private nearestWolf(max: number): WolfEntity | undefined {
-    return this.wolves
-      .filter((o) => !o.dead)
-      .map((o) => ({ o, d: o.m.position.distanceTo(this.hero.position) }))
-      .filter((e) => e.d < max)
-      .sort((a, b) => a.d - b.d)[0]?.o;
+    return nearestEnemy(this.wolves, this.hero.position, max) as
+      | WolfEntity
+      | undefined;
   }
 
   private targetCandidates(): TargetCandidate[] {
-    return this.wolves
-      .filter((o) => !o.dead)
-      .map((o) => {
-        const stat = ENEMY_STATS[o.kind];
-        return {
-          id: o.id,
-          x: o.m.position.x,
-          z: o.m.position.z,
-          hp: o.hp,
-          maxHp: o.maxHp,
-          level: o.level,
-          threat:
-            o.baseDmg +
-            o.heavyDmg * 0.5 +
-            o.level * 2 +
-            (stat.isBoss ? 500 : o.kind === 'golem' ? 120 : 0) +
-            (o.angry ? 40 : 0),
-          distance: Math.hypot(
-            o.m.position.x - this.hero.position.x,
-            o.m.position.z - this.hero.position.z
-          ),
-        };
-      });
+    return buildTargetCandidates(this.wolves, this.hero.position);
   }
 
   private getLockedTarget(): WolfEntity | null {
@@ -1902,62 +1691,1736 @@ export class IslandEngine {
   }
 
   private emitHud(): void {
-    const zone = zoneAt(this.hero.position.x, this.hero.position.z, this.indoors);
-    const region: RegionId =
-      zone === 'outside' ? regionAt(this.hero.position.x, this.hero.position.z) : zone;
     const counts = this.store.getQuestSummaryCounts();
-    const maxRes = this.store.getMaxResource();
-    const lang = this.store.state.settings?.language;
-    const locked = this.getLockedTarget();
-    const lockedStat = locked ? ENEMY_STATS[locked.kind] : null;
-    this.onHudUpdate({
-      save: this.store.state,
-      hp: Math.ceil(Math.max(0, this.hp)),
-      maxHp: this.store.getMaxHp(),
-      resource: Math.min(maxRes, Math.floor(Math.max(0, this.resource))),
-      maxResource: maxRes,
-      resourceKind: this.store.getResourceKind(),
-      ultCharge: Math.min(100, Math.floor(Math.max(0, this.ultCharge))),
-      dead: this.dead > 0,
-      hurtOpacity: Math.max(0, this.hurt / 350),
-      indoors: this.indoors,
-      region,
-      hint: this.hintText,
-      fastMode: this.fastMode,
-      skillCooldowns: { ...this.skillCooldowns },
-      warcryBuffMs: Math.max(
+    this.onHudUpdate(
+      buildHudSnapshot({
+        save: this.store.state,
+        heroX: this.hero.position.x,
+        heroZ: this.hero.position.z,
+        indoors: this.indoors,
+        hp: this.hp,
+        resource: this.resource,
+        ultCharge: this.ultCharge,
+        dead: this.dead,
+        hurt: this.hurt,
+        hintText: this.hintText,
+        fastMode: this.fastMode,
+        skillCooldowns: this.skillCooldowns,
+        warcryUntil: this.warcryUntil,
+        bloodRageUntil: this.bloodRageUntil,
+        shieldUntil: this.shieldUntil,
+        stealthUntil: this.stealthUntil,
+        clock: this.clock,
+        summonCount: this.summons.length,
+        crouching: this.crouching,
+        autoMode: this.autoMode,
+        currentUsable: this.currentUsable,
+        currentModal: this.currentModal,
+        readyTurnInCount: counts.readyTurnInCount,
+        availableQuestCount: counts.availableQuestCount,
+        locked: this.getLockedTarget(),
+        maxHp: this.store.getMaxHp(),
+        maxResource: this.store.getMaxResource(),
+        resourceKind: this.store.getResourceKind(),
+      })
+    );
+  }
+
+
+  private rand: () => number = () => 0;
+  private treeGeo!: Record<TreeTypeId, THREE.BufferGeometry>;
+  private stumpGeo!: THREE.BufferGeometry;
+
+  private blob(r: number, bump = 0.22): THREE.BufferGeometry {
+    return makeBlob(r, bump);
+  }
+
+  private blade(
+    len: number,
+    wide: number,
+    rise: number,
+    droop: number,
+    yaw: number,
+    n = 4,
+    both = true
+  ): THREE.BufferGeometry {
+    return makeBlade(len, wide, rise, droop, yaw, n, both);
+  }
+
+  private merge(parts: MergePart[]): THREE.BufferGeometry {
+    return mergeParts(this.rand, parts);
+  }
+
+  private lowMat(): THREE.MeshStandardMaterial {
+    return makeLowMat();
+  }
+
+  private cyl(a: number, b: number, h: number, n = 6): THREE.BufferGeometry {
+    return makeCyl(a, b, h, n);
+  }
+
+  private cone(r: number, h: number, n = 7): THREE.BufferGeometry {
+    return makeCone(r, h, n);
+  }
+
+  private ico(r: number): THREE.BufferGeometry {
+    return makeIco(r);
+  }
+
+  private box(w: number, h: number, d: number): THREE.BufferGeometry {
+    return makeBox(w, h, d);
+  }
+
+  private add(
+    geo: THREE.BufferGeometry,
+    x: number,
+    z: number,
+    o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
+  ): THREE.Mesh {
+    const m = new THREE.Mesh(geo, o.mat || this.lowMat());
+    m.position.set(x, o.y || 0, z);
+    m.rotation.y = o.ry || 0;
+    m.scale.setScalar(o.s || 1);
+    m.castShadow = m.receiveShadow = true;
+    this.scene.add(m);
+    return m;
+  }
+
+  private block(x: number, z: number, r: number): void {
+    this.solids.push({ id: makeId('solid'), x, z, r });
+  }
+
+  private onPath(x: number, z: number, w = 1.5): boolean {
+    return ENGINE_PATHS.some(([ax, az, bx, bz]) => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const u = Math.max(
         0,
-        Math.max(this.warcryUntil, this.bloodRageUntil) - this.clock
-      ),
-      shieldMs: Math.max(0, this.shieldUntil - this.clock),
-      stealthMs: Math.max(0, this.stealthUntil - this.clock),
-      summonCount: this.summons.length,
-      crouching: this.crouching,
-      autoMode: this.autoMode,
-      interactPrompt:
-        this.currentUsable && !this.dead && !this.currentModal
-          ? this.currentUsable.label()
-          : null,
-      readyTurnInCount: counts.readyTurnInCount,
-      availableQuestCount: counts.availableQuestCount,
-      target:
-        locked && lockedStat
-          ? {
-              id: locked.id,
-              name: tr(lang, lockedStat.name, lockedStat.nameEn),
-              level: locked.level,
-              hp: Math.ceil(Math.max(0, locked.hp)),
-              maxHp: Math.max(1, Math.ceil(locked.maxHp)),
-              boss: !!lockedStat.isBoss,
-            }
-          : null,
+        Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))
+      );
+      return Math.hypot(x - ax - dx * u, z - az - dz * u) < w;
     });
   }
+
+  private inYard(x: number, z: number, m = 0): boolean {
+    return Math.abs(x - FARM.x) < 15 + m && Math.abs(z - FARM.z) < 15 + m;
+  }
+
+  private free(x: number, z: number): boolean {
+    return !this.isSand(x, z) && !this.onPath(x, z, 2);
+  }
+
+  private place(
+    minGap: number,
+    margin: number,
+    test: (x: number, z: number) => boolean
+  ): { x: number; z: number } | null {
+    for (let n = 0; n < 400; n++) {
+      const x = (this.rand() - 0.5) * 122;
+      const z = (this.rand() - 0.5) * 122;
+      if (
+        this.insideIsland(x, z, margin) &&
+        test(x, z) &&
+        this.solids.every((s) => Math.hypot(s.x - x, s.z - z) > minGap)
+      ) {
+        return { x, z };
+      }
+    }
+    return null;
+  }
+
+  private buildVolcano(
+    burnt: THREE.BufferGeometry,
+    addTree: (
+      geo: THREE.BufferGeometry,
+      p: { x: number; z: number } | null,
+      type: TreeTypeId
+    ) => void,
+    addRock: (
+      geo: THREE.BufferGeometry,
+      p: { x: number; z: number },
+      s: number,
+      res: 'ore' | 'stone'
+    ) => void
+  ): {
+    mat: THREE.MeshStandardMaterial;
+    hot: THREE.MeshBasicMaterial;
+    smoke: THREE.Mesh[];
+  } {
+    const mountain = (() => {
+      const prof = [
+        [14, 0],
+        [11, 2.2],
+        [8, 5],
+        [6, 8],
+        [4.4, 10.5],
+        [3.3, 11.3],
+        [2.4, 10.2],
+      ];
+      const N = 22;
+      const R = prof.map(([r, y], k) =>
+        Array.from({ length: N }, (_, i) => {
+          const a = (i / N) * Math.PI * 2;
+          const j = 1 + (k && k < 6 ? (this.rand() - 0.5) * 0.2 : 0);
+          return [
+            Math.cos(a) * r * j,
+            y + (k && k < 6 ? (this.rand() - 0.5) * 0.6 : 0),
+            Math.sin(a) * r * j,
+          ];
+        })
+      );
+      const pos: number[] = [];
+      const col: number[] = [];
+      const lava: number[] = [];
+      for (let k = 0; k < R.length - 1; k++) {
+        for (let i = 0; i < N; i++) {
+          const n = (i + 1) % N;
+          const a = R[k][i];
+          const b = R[k][n];
+          const c = R[k + 1][n];
+          const d = R[k + 1][i];
+          for (const t of [
+            [a, c, b],
+            [a, d, c],
+          ]) {
+            const color = new THREE.Color(
+              k > 3 ? 0x2e2523 : k % 2 ? 0x55443e : 0x4a3c38
+            ).multiplyScalar(0.9 + this.rand() * 0.2);
+            for (const p of t) {
+              pos.push(...p);
+              col.push(color.r, color.g, color.b);
+            }
+          }
+        }
+      }
+      for (const i of [2, 7, 13, 18]) {
+        for (let k = 1; k < 5; k++) {
+          const lift = (p: number[]) => [p[0] * 1.025, p[1] + 0.08, p[2] * 1.025];
+          const a = lift(R[k][i]);
+          const b = lift(R[k + 1][i]);
+          const c = lift(R[k][(i + 1) % N]);
+          const m = a.map((v, j) => v + (c[j] - v) * 0.4);
+          const n = b.map(
+            (v, j) => v + (lift(R[k + 1][(i + 1) % N])[j] - v) * 0.4
+          );
+          lava.push(...a, ...n, ...m, ...a, ...b, ...n);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      const group = new THREE.Group();
+      group.position.set(VOLCANO.x, 0, VOLCANO.z);
+      this.scene.add(group);
+      const mat = this.lowMat();
+      mat.transparent = true;
+      mat.side = THREE.DoubleSide;
+      const body = new THREE.Mesh(g, mat);
+      body.castShadow = true;
+      group.add(body);
+      const hot = new THREE.MeshBasicMaterial({
+        color: 0xff6a14,
+        side: THREE.DoubleSide,
+        transparent: true,
+      });
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(lava, 3));
+      group.add(new THREE.Mesh(lg, hot));
+      const top = new THREE.Mesh(new THREE.CircleGeometry(2.9, 18), hot);
+      top.rotation.x = -Math.PI / 2;
+      top.position.y = 10.5;
+      group.add(top);
+      const glow = new THREE.PointLight(0xff5a14, 2.2, 24);
+      glow.position.y = 13;
+      group.add(glow);
+      const smoke = Array.from({ length: 9 }, () => {
+        const m = new THREE.Mesh(
+          this.ico(1),
+          new THREE.MeshBasicMaterial({
+            color: 0x6b6466,
+            transparent: true,
+            depthWrite: false,
+          })
+        );
+        group.add(m);
+        return m;
+      });
+      this.block(VOLCANO.x, VOLCANO.z, 13.4);
+      return { mat, hot, smoke };
+    })();
+
+    const poolsMat = new THREE.MeshBasicMaterial({ color: 0xff6a14 });
+    for (let i = 0; i < 9; i++) {
+      const p = this.place(
+        3.5,
+        5,
+        (x, z) => this.regionOf(x, z) === 'volcano' && this.free(x, z)
+      );
+      if (!p) continue;
+      const r = 0.8 + this.rand() * 1.1;
+      const rim = this.add(new THREE.CircleGeometry(r * 1.3, 9), p.x, p.z, {
+        y: 0.02,
+        mat: new THREE.MeshStandardMaterial({ color: 0x231c1b }),
+      });
+      rim.rotation.x = -Math.PI / 2;
+      const hot = this.add(new THREE.CircleGeometry(r, 9), p.x, p.z, {
+        y: 0.04,
+        mat: poolsMat,
+      });
+      hot.rotation.x = -Math.PI / 2;
+      hot.castShadow = false;
+      this.lavaPools.push({ id: makeId('lava'), x: p.x, z: p.z, r });
+      this.block(p.x, p.z, r);
+    }
+
+    const ores = [0xd9843b, 0x62d6e8, 0xe8c84a, 0xb06be0].map((c) =>
+      this.merge([
+        [new THREE.DodecahedronGeometry(0.8, 0), 0x4f4a4c, 0, 0.35],
+        [new THREE.DodecahedronGeometry(0.45, 0), 0x423e40, 0.65, 0.2, 0.3],
+        [this.cone(0.22, 0.8, 4), c, -0.2, 1.05, 0.1, 0, 0.4],
+        [this.cone(0.17, 0.6, 4), c, 0.28, 0.95, -0.2, -0.4, -0.3],
+        [this.ico(0.18), c, 0.3, 0.45, 0.62],
+      ])
+    );
+    for (let i = 0; i < 46; i++) {
+      const p = this.place(
+        2.3,
+        3,
+        (x, z) => this.regionOf(x, z) === 'volcano' && this.free(x, z)
+      );
+      if (!p) continue;
+      addRock(ores[i % 4], p, 0.7 + this.rand() * 0.6, 'ore');
+    }
+    // Charred trees are tier 4, so they only spawn on the second island.
+    for (let i = 0; i < 45; i++) {
+      addTree(
+        burnt,
+        this.place(2.6, 4, (x, z) => this.regionOf(x, z) === 'volcano' && this.free(x, z)),
+        'burnt'
+      );
+    }
+
+    return mountain;
+  }
+
+
+  private buildFarm(): {
+    house: { x: number; z: number; mesh: THREE.Mesh };
+    wallMat: THREE.MeshStandardMaterial;
+  } {
+    const wallMat = this.lowMat();
+    wallMat.transparent = true;
+    const house = (() => {
+      const parts: MergePart[] = [];
+      for (let i = 0; i < 7; i++) {
+        const y = 0.28 + i * 0.46;
+        for (const z of [-3, 3]) {
+          parts.push([
+            this.cyl(0.25, 0.25, 8.5, 7),
+            i % 2 ? 0x8a5a34 : 0x7a4e2e,
+            0,
+            y,
+            z,
+            0,
+            Math.PI / 2,
+          ]);
+        }
+        for (const x of [-4, 4]) {
+          parts.push([
+            this.cyl(0.25, 0.25, 6.5, 7),
+            i % 2 ? 0x7a4e2e : 0x8a5a34,
+            x,
+            y + 0.2,
+            0,
+            Math.PI / 2,
+            0,
+          ]);
+        }
+      }
+      for (const s of [-1, 1]) {
+        parts.push([this.box(9.2, 0.25, 4.5), 0xa63f32, 0, 4.4, s * 1.75, s * 0.62, 0]);
+        parts.push([this.box(9.3, 0.3, 0.3), 0x7d2d25, 0, 3.2, s * 3.58]);
+      }
+      parts.push([this.box(9.3, 0.35, 0.4), 0x7d2d25, 0, 5.68, 0]);
+      for (const x of [-4, 4]) {
+        for (const [w, y] of [
+          [5, 3.65],
+          [3.4, 4.3],
+          [1.7, 4.95],
+        ]) {
+          parts.push([this.box(0.3, 0.68, w), 0x9a6a40, x, y, 0]);
+        }
+      }
+      parts.push(
+        [this.box(1.4, 2.4, 0.2), 0x4a2e1c, 0, 1.2, 3.25],
+        [this.ico(0.1), 0xe8c84a, 0.45, 1.15, 3.4]
+      );
+      for (const x of [-2.4, 2.4]) {
+        parts.push(
+          [this.box(1.3, 1.1, 0.2), 0x5a3b27, x, 1.8, 3.25],
+          [this.box(1, 0.8, 0.24), 0xffd98a, x, 1.8, 3.27],
+          [this.box(0.1, 0.8, 0.28), 0x5a3b27, x, 1.8, 3.28]
+        );
+      }
+      parts.push(
+        [this.box(0.9, 2.6, 0.9), 0x8d8a86, 2.6, 5.3, -1.4],
+        [this.box(2.4, 0.25, 1), 0x9a9690, 0, 0.12, 3.8]
+      );
+      const pos = { x: FARM.x - 4, z: FARM.z - 7, mesh: null as unknown as THREE.Mesh };
+      pos.mesh = this.add(this.merge(parts), pos.x, pos.z, { mat: wallMat });
+      for (let x = -4; x <= 4; x += 1.33) {
+        for (let z = -2.7; z <= 2.7; z += 1.35) {
+          this.block(pos.x + x, pos.z + z, 0.75);
+        }
+      }
+      return pos;
+    })();
+
+    const post = this.merge([
+      [this.cyl(0.14, 0.17, 1.3), 0x8a6038, 0, 0.65],
+      [this.cone(0.17, 0.25, 6), 0x6d4a2c, 0, 1.42],
+    ]);
+    const rails = this.merge([
+      [this.box(1.7, 0.13, 0.09), 0xa57a4a, 0, 0.55],
+      [this.box(1.7, 0.13, 0.09), 0xa57a4a, 0, 1.02],
+    ]);
+    for (let side = 0; side < 4; side++) {
+      for (let u = -15; u < 15; u += 1.5) {
+        const mid = u + 0.75;
+        const at = (v: number): [number, number] =>
+          [
+            [v, 15],
+            [15, -v],
+            [-v, -15],
+            [-15, v],
+          ][side] as [number, number];
+        const gate = side === 0 && Math.abs(mid - 1) < 2.6;
+        const [px, pz] = at(u);
+        if (!(side === 0 && Math.abs(u - 1) < 2.2)) {
+          this.add(post, FARM.x + px, FARM.z + pz);
+        }
+        if (gate) continue;
+        const [mx, mz] = at(mid);
+        this.add(rails, FARM.x + mx, FARM.z + mz, { ry: side % 2 ? Math.PI / 2 : 0 });
+        for (const d of [-0.5, 0, 0.5]) {
+          const [bx, bz] = at(mid + d);
+          this.block(FARM.x + bx, FARM.z + bz, 0.3);
+        }
+      }
+    }
+
+    // Farm gate
+    {
+      const gx = FARM.x + 1;
+      const gz = FARM.z + 15;
+      this.add(
+        this.merge([
+          [this.cyl(0.28, 0.34, 3.4), 0x6d4a2c, -2.4, 1.7],
+          [this.cyl(0.28, 0.34, 3.4), 0x6d4a2c, 2.4, 1.7],
+          [this.box(5.8, 0.4, 0.45), 0x8a5a34, 0, 3.4],
+          [this.box(2.2, 0.7, 0.2), 0xc9a066, 0, 2.9],
+          [this.cone(0.4, 0.5, 4), 0x7d2d25, -2.4, 3.9],
+          [this.cone(0.4, 0.5, 4), 0x7d2d25, 2.4, 3.9],
+        ]),
+        gx,
+        gz
+      );
+      const leaf: MergePart[] = [];
+      for (let i = 0; i < 5; i++) {
+        leaf.push([this.box(0.18, 1.5, 0.09), 0xa57a4a, 0.2 + i * 0.42, 0.85]);
+      }
+      leaf.push(
+        [this.box(2, 0.14, 0.12), 0x8a6038, 1.05, 0.5],
+        [this.box(2, 0.14, 0.12), 0x8a6038, 1.05, 1.25]
+      );
+      const openGate = this.merge(leaf);
+      this.add(openGate, gx - 2.2, gz, { ry: 1.9 });
+      this.add(openGate, gx + 2.2, gz, { ry: 1.25 });
+      this.block(gx - 2.4, gz, 0.4);
+      this.block(gx + 2.4, gz, 0.4);
+    }
+
+    // Hay bales
+    {
+      const hay = this.merge([
+        [this.cyl(0.8, 0.8, 1.2, 10), 0xdcb54e, 0, 0.8, 0, 0, Math.PI / 2],
+        [this.cyl(0.81, 0.81, 0.12, 10), 0xa57a2e, 0, 0.8, 0, 0, Math.PI / 2],
+      ]);
+      for (const [x, z] of [
+        [9, -9],
+        [10.5, -7.5],
+        [11, 5],
+      ]) {
+        this.add(hay, FARM.x + x, FARM.z + z, { ry: this.rand() * 3 });
+        this.block(FARM.x + x, FARM.z + z, 0.9);
+      }
+    }
+
+    return { house, wallMat };
+  }
+
+
+  private buildForest(
+    treeGeo: Record<TreeTypeId, THREE.BufferGeometry>,
+    addTree: (
+      geo: THREE.BufferGeometry,
+      p: { x: number; z: number } | null,
+      type: TreeTypeId
+    ) => void
+  ): void {
+    const FOREST_MIX: TreeTypeId[] = ['leafy', 'pine', 'oak', 'leafy', 'pine'];
+    // Perimeter & forest trees
+    for (let side = 0; side < 4; side++) {
+      for (let u = -17; u <= 17; u += 3.1) {
+        const [x, z] = [
+          [u, 18],
+          [18, -u],
+          [-u, -18],
+          [-18, u],
+        ][side];
+        const p = {
+          x: FARM.x + x + (this.rand() - 0.5),
+          z: FARM.z + z + (this.rand() - 0.5),
+        };
+        if (this.insideIsland(p.x, p.z, 5.8) && !this.onPath(p.x, p.z, 3.5)) {
+          const type: TreeTypeId = this.rand() > 0.4 ? 'pine' : 'leafy';
+          addTree(treeGeo[type], p, type);
+        }
+      }
+    }
+    for (let i = 0; i < 22; i++) {
+      addTree(
+        treeGeo.leafy,
+        this.place(
+          3,
+          6,
+          (x, z) =>
+            this.regionOf(x, z) === 'farm' && !this.inYard(x, z, 4) && this.free(x, z)
+        ),
+        'leafy'
+      );
+    }
+    for (let i = 0; i < 110; i++) {
+      const type = FOREST_MIX[i % FOREST_MIX.length];
+      addTree(
+        treeGeo[type],
+        this.place(
+          3.1,
+          6,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            this.free(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 7
+        ),
+        type
+      );
+    }
+    for (let i = 0; i < 30; i++) {
+      addTree(
+        treeGeo.palm,
+        this.place(
+          3,
+          1.5,
+          (x, z) =>
+            this.isSand(x, z) &&
+            this.regionOf(x, z) !== 'volcano' &&
+            !this.onPath(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 5
+        ),
+        'palm'
+      );
+    }
+    // Cedar (tier 3) and Avallon (tier 5) only spawn on the second island.
+    for (let i = 0; i < 26; i++) {
+      addTree(
+        treeGeo.cedar,
+        this.place(
+          3.1,
+          6,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            this.free(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 10
+        ),
+        'cedar'
+      );
+    }
+    for (let i = 0; i < 6; i++) {
+      addTree(
+        treeGeo.cedar,
+        this.place(6, 6, (x, z) => this.regionOf(x, z) === 'plains' && this.free(x, z)),
+        'cedar'
+      );
+    }
+    for (let i = 0; i < 5; i++) {
+      addTree(
+        treeGeo.avallon,
+        this.place(
+          4.5,
+          8,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            this.free(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 14
+        ),
+        'avallon'
+      );
+    }
+    for (let i = 0; i < 10; i++) {
+      addTree(
+        treeGeo.leafy,
+        this.place(6, 6, (x, z) => this.regionOf(x, z) === 'plains' && this.free(x, z)),
+        'leafy'
+      );
+    }
+  }
+
+
+  private buildRocksAndGrass(
+    addRock: (
+      geo: THREE.BufferGeometry,
+      p: { x: number; z: number },
+      s: number,
+      res: 'ore' | 'stone'
+    ) => void
+  ): {
+    wind: { value: number };
+    swayMat: () => THREE.MeshStandardMaterial;
+  } {
+    // Rocks & swaying grass/flowers
+    const rockGeo = this.merge([
+      [new THREE.DodecahedronGeometry(0.8, 0), 0x8d9298, 0, 0.35],
+      [new THREE.DodecahedronGeometry(0.45, 0), 0x767b82, 0.65, 0.2, 0.3],
+    ]);
+    for (let i = 0; i < 55; i++) {
+      const p = this.place(2.2, 2, (x, z) => {
+        const r = this.regionOf(x, z);
+        return (
+          (r === 'forest' || r === 'plains') &&
+          !this.onPath(x, z, 2) &&
+          Math.hypot(x - BEACH.x, z - BEACH.z) > 5
+        );
+      });
+      if (!p) continue;
+      addRock(rockGeo, p, 0.6 + this.rand() * 0.7, 'stone');
+    }
+
+    const wind = { value: 0 };
+    const swayMat = () => {
+      const m = this.lowMat();
+      m.side = THREE.DoubleSide;
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.wind = wind;
+        sh.vertexShader =
+          'uniform float wind;\n' +
+          sh.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat k=sin(wind+instanceMatrix[3].x*.7+instanceMatrix[3].z*.5)*position.y*.16;transformed.x+=k;transformed.z+=k*.6;\n#endif'
+          );
+      };
+      return m;
+    };
+    const scatter = (
+      geo: THREE.BufferGeometry,
+      count: number,
+      test: (x: number, z: number) => boolean,
+      still = false,
+      runtimePlacementType = 'unclassified'
+    ) => {
+      const cells = new Map<string, THREE.Matrix4[]>();
+      const d = new THREE.Object3D();
+      const mat = still ? this.lowMat() : swayMat();
+      let n = 0;
+      for (let i = 0; i < count * 12 && n < count; i++) {
+        const x = (this.rand() - 0.5) * 122;
+        const z = (this.rand() - 0.5) * 122;
+        if (!this.insideIsland(x, z, 1) || !test(x, z)) continue;
+        d.position.set(x, 0, z);
+        d.rotation.y = this.rand() * 6;
+        d.scale.setScalar(0.6 + this.rand() * 0.8);
+        d.updateMatrix();
+        const key = `${Math.floor(x / 20)},${Math.floor(z / 20)}`;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key)!.push(d.matrix.clone());
+        n++;
+      }
+      for (const [key, list] of cells) {
+        const [i, j] = key.split(',').map(Number);
+        const g = geo.clone();
+        g.boundingSphere = new THREE.Sphere(
+          new THREE.Vector3(i * 20 + 10, 0, j * 20 + 10),
+          16
+        );
+        const mesh = new THREE.InstancedMesh(g, mat, list.length);
+        list.forEach((m, k) => mesh.setMatrixAt(k, m));
+        if (import.meta.env.DEV) {
+          registerRuntimePlacement(mesh, {
+            id: `scatter:${runtimePlacementType}:${key}`,
+            type: runtimePlacementType,
+          });
+        }
+        mesh.receiveShadow = true;
+        this.scene.add(mesh);
+      }
+    };
+
+    const tuft = (
+      n: number,
+      len: number,
+      wide: number,
+      rise: number,
+      droop: number,
+      colors: number[]
+    ) =>
+      this.merge(
+        Array.from({ length: n }, (_, i) => [
+          this.blade(len * (0.7 + (i % 3) * 0.2), wide, rise * (0.75 + (i % 2) * 0.35), droop, i * 2.4, 2, false),
+          colors[i % colors.length],
+          0,
+          0,
+          0,
+        ])
+      );
+    const flower = (c: number) => {
+      const parts: MergePart[] = [
+        [this.cyl(0.015, 0.02, 0.34, 4), 0x4d8a33, 0, 0.17],
+        [this.blade(0.2, 0.06, 0.1, 0.06, 0.5), 0x5fa23d, 0, 0.05],
+        [this.blade(0.18, 0.05, 0.09, 0.06, 3.6), 0x5fa23d, 0, 0.08],
+        [this.ico(0.045), 0xf6c93b, 0, 0.37],
+      ];
+      for (let i = 0; i < 6; i++) {
+        parts.push([
+          this.blade(0.15, 0.055, 0.04, 0.02, (i / 6) * Math.PI * 2),
+          c,
+          0,
+          0.35,
+        ]);
+      }
+      return this.merge(parts);
+    };
+    const grassy = (x: number, z: number) => {
+      const r = this.regionOf(x, z);
+      return this.free(x, z) && (r === 'forest' || (r === 'farm' && !this.inYard(x, z)));
+    };
+    const plain = (x: number, z: number) =>
+      this.regionOf(x, z) === 'plains' && this.free(x, z);
+    const woods = (x: number, z: number) =>
+      this.regionOf(x, z) === 'forest' && this.free(x, z);
+
+    scatter(tuft(7, 0.36, 0.035, 0.55, 0.1, [0x7fc24e, 0x5f9e3c, 0x8fcf58]), 1900, grassy, false, 'grass-short');
+    scatter(tuft(9, 0.5, 0.035, 1.05, 0.25, [0xf4ee8a, 0xd8e66c, 0xfff59a, 0xc4da62]), 1700, plain, false, 'grass-plains');
+    scatter(tuft(9, 0.75, 0.13, 0.6, 0.45, [0x3f8f3a, 0x55a845, 0x2f7a35]), 330, woods, false, 'grass-forest');
+    scatter(
+      this.merge([
+        [this.blob(0.45), 0x3f8636, 0, 0.3],
+        [this.blob(0.32), 0x58a343, 0.36, 0.22, 0.12],
+        [this.blob(0.3), 0x347530, -0.32, 0.2, -0.12],
+        [this.ico(0.06), 0xd9433a, 0.18, 0.6, 0.2],
+        [this.ico(0.06), 0xd9433a, -0.2, 0.45, 0.18],
+        [this.ico(0.06), 0xd9433a, 0.45, 0.4, -0.05],
+      ]),
+      170,
+      (x, z) => woods(x, z) || (plain(x, z) && this.rand() < 0.3),
+      true,
+      'berry-bush'
+    );
+    scatter(
+      this.merge([
+        [this.cyl(0.05, 0.07, 0.22, 6), 0xf0e6d2, 0, 0.11],
+        [this.cone(0.18, 0.16, 8), 0xc8402f, 0, 0.28],
+        [this.cyl(0.035, 0.045, 0.13, 6), 0xf0e6d2, 0.2, 0.065, 0.08],
+        [this.cone(0.11, 0.1, 7), 0xd9573a, 0.2, 0.17, 0.08],
+        [this.ico(0.025), 0xfff4e0, 0.06, 0.32, 0.07],
+      ]),
+      120,
+      woods,
+      true,
+      'forest-flower'
+    );
+    for (const [c, n] of [
+      [0xf2e36b, 240],
+      [0xe8705f, 170],
+      [0xa98be8, 160],
+    ]) {
+      scatter(
+        flower(c),
+        n,
+        (x, z) => plain(x, z) || (c !== 0xa98be8 && grassy(x, z) && this.rand() < 0.25),
+        false,
+        `flower-${c.toString(16)}`
+      );
+    }
+    scatter(
+      this.merge([[this.ico(0.12), 0x2b2626, 0, 0.04]]),
+      260,
+      (x, z) => this.regionOf(x, z) === 'volcano' && this.free(x, z),
+      true,
+      'volcanic-rubble'
+    );
+    scatter(this.merge([[this.ico(0.1), 0xf3ead7, 0, 0.04]]), 220, (x, z) => this.isSand(x, z), true, 'beach-pebbles');
+
+    return { wind, swayMat };
+  }
+
+
+  private buildHerbs(swayMat: () => THREE.MeshStandardMaterial): void {
+    // Healing herbs
+    const herbParts: MergePart[] = [];
+    for (let i = 0; i < 8; i++) {
+      herbParts.push([
+        this.blade(0.62, 0.17, 0.42, 0.2, (i / 8) * Math.PI * 2),
+        i % 2 ? 0x2fd08a : 0x1fae78,
+        0,
+        0.02,
+      ]);
+    }
+    for (const [x, y, z] of [
+      [0, 0.72, 0],
+      [0.17, 0.55, 0.1],
+      [-0.15, 0.58, -0.08],
+      [0.02, 0.5, -0.19],
+    ]) {
+      herbParts.push(
+        [this.cyl(0.015, 0.02, y, 4), 0x2a8a5a, x * 0.6, y / 2, z * 0.6],
+        [this.ico(0.09), 0xfff6a8, x, y, z]
+      );
+    }
+    const herbGeo = this.merge(herbParts);
+    for (let i = 0; i < 80; i++) {
+      const p = this.place(
+        1.6,
+        4,
+        (x, z) => this.free(x, z) && this.regionOf(x, z) !== 'volcano' && !this.inYard(x, z)
+      );
+      if (!p) continue;
+      const m = this.add(herbGeo, p.x, p.z, {
+        ry: this.rand() * 6,
+        s: 0.9 + this.rand() * 0.3,
+        mat: swayMat(),
+      });
+      m.castShadow = false;
+      const n: NodeObj = {
+        id: makeId('node'),
+        kind: 'herb',
+        res: 'herb',
+        x: p.x,
+        z: p.z,
+        r: 0.3,
+        m,
+        hp: 1,
+        down: 0,
+        shake: 0,
+        s: m.scale.x,
+      };
+      m.userData.node = n;
+      this.nodes.push(n);
+    }
+  }
+
+
+  private usable(
+    x: number,
+    z: number,
+    reach: number,
+    label: () => string,
+    act: () => void,
+    mesh?: THREE.Object3D,
+    indoor = false
+  ): UsableTarget {
+    const u: UsableTarget = {
+      id: makeId('usable'),
+      x,
+      z,
+      reach,
+      label,
+      act,
+      indoor,
+    };
+    this.uses.push(u);
+    if (mesh) {
+      mesh.userData.use = u;
+      this.usables.push(mesh);
+    }
+    return u;
+  }
+
+  private buildHero(): WarriorRig {
+    const hero = createWarrior();
+    hero.scale.setScalar(0.34);
+    hero.position.set(BEACH.x, 0, BEACH.z);
+    hero.rotation.y = Math.PI;
+    this.scene.add(hero);
+    this.hero = hero;
+    // An adventurer still has to pick a class; load the class rig after that.
+    if (this.store.state.playerClass !== 'adventurer') {
+      this.syncHeroSkin(true);
+    }
+    this.heroPlate = new MobaNameplate(false);
+    this.scene.add(this.heroPlate.sprite);
+    this.refreshClassAccent();
+
+    const marker = new THREE.Mesh(
+      new THREE.RingGeometry(0.35, 0.5, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.8,
+      })
+    );
+    marker.rotation.x = -Math.PI / 2;
+    marker.visible = false;
+    this.scene.add(marker);
+    this.marker = marker;
+
+    return hero;
+  }
+
+  private buildNpcsAndEnemies(): void {
+    (Object.keys(NPCS) as NpcId[]).forEach((id) => {
+      const def = NPCS[id];
+      const rig = createNpcMesh(def);
+      this.scene.add(rig);
+      this.block(def.x, def.z, 0.6);
+      const u = this.usable(
+        def.x,
+        def.z,
+        2.4,
+        () => {
+          const lang = this.store.state.settings?.language;
+          return `${tr(lang, 'تحدّث مع', 'Talk to')} ${tNpc(lang, id).name}`;
+        },
+        () => this.openModal({ view: 'npc', arg: id }),
+        rig
+      );
+      this.npcs.push({ id, rig, usable: u });
+    });
+
+    // Shadow Wolves (6)
+    const barMat = (c: number) =>
+      new THREE.SpriteMaterial({ color: c, depthTest: false });
+    // Enemies Spawner (Wolves Lv 1-3, Goblins Lv 3-7, Golems Lv 10, Boss Golem Lv 15, Stags Lv 1-2)
+    const spawnEnemy = (
+      kind: EnemyKind,
+      spot: { x: number; z: number },
+      explicitLevel?: number
+    ) => {
+      const stat = ENEMY_STATS[kind];
+      const level =
+        explicitLevel ??
+        stat.minLevel +
+          Math.floor(this.rand() * (stat.maxLevel - stat.minLevel + 1));
+      const lvlOffset = Math.max(0, level - stat.minLevel);
+      const maxHp = stat.baseHp + lvlOffset * stat.hpPerLvl;
+      const def = stat.baseDef + lvlOffset * stat.defPerLvl;
+      const baseDmg = Math.round(stat.baseDmg + lvlOffset * stat.dmgPerLvl);
+      const heavyDmg = Math.round(stat.heavyDmg + lvlOffset * stat.dmgPerLvl);
+      const xpReward = stat.xp + lvlOffset * stat.xpPerLvl;
+
+      const m =
+        kind === 'goblin'
+          ? createGoblin()
+          : kind === 'boss_golem'
+          ? createBossGolem()
+          : kind === 'golem'
+          ? createGolem()
+          : kind === 'stag'
+          ? createStag()
+          : createWolf();
+      m.scale.setScalar(stat.scale);
+      m.position.set(spot.x, 0, spot.z);
+      this.scene.add(m);
+      const mats = new Set<THREE.MeshStandardMaterial>();
+      const idx = this.wolves.length;
+      m.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+          if (mat.emissive) mats.add(mat);
+          o.userData.wolf = idx;
+        }
+      });
+      const plate = new MobaNameplate(Boolean(stat.isBoss));
+      this.scene.add(plate.sprite);
+      this.wolves.push({
+        id: makeId('enemy'),
+        kind,
+        level,
+        def,
+        baseDmg,
+        heavyDmg,
+        xpReward,
+        m,
+        mats,
+        plate,
+        home: spot,
+        hp: maxHp,
+        maxHp,
+        bossPhase: 2,
+        dead: 0,
+        flash: 0,
+        cool: 600,
+        hitIn: -1,
+        dmg: 0,
+        wander: null,
+        wait: this.rand() * 3000,
+        angry: false,
+        slowUntil: 0,
+        stunUntil: 0,
+        lastCombatAt: -10000,
+      });
+    };
+
+    // 6 Shadow Wolves in Forest (Lv 1, 2, 3)
+    for (let i = 0; i < 6; i++) {
+      const spot =
+        this.place(
+          2,
+          7,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            !this.isSand(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 15 &&
+            this.wolves.every(
+              (o) => Math.hypot(o.home.x - x, o.home.z - z) > 7
+            )
+        ) ||
+        this.place(
+          1.5,
+          7,
+          (x, z) =>
+            this.regionOf(x, z) === 'forest' &&
+            !this.isSand(x, z) &&
+            Math.hypot(x - BEACH.x, z - BEACH.z) > 15
+        );
+      if (spot) spawnEnemy('wolf', spot, 1 + (i % 3));
+    }
+
+    // 4 Forest Goblins in Forest (Lv 3-7)
+    const goblinLevels = [3, 4, 6, 7];
+    for (let i = 0; i < 4; i++) {
+      const spot = this.place(
+        2,
+        7,
+        (x, z) =>
+          this.regionOf(x, z) === 'forest' &&
+          !this.isSand(x, z) &&
+          Math.hypot(x - BEACH.x, z - BEACH.z) > 18 &&
+          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 6)
+      );
+      if (spot) spawnEnemy('goblin', spot, goblinLevels[i]);
+    }
+
+    // 4 Volcanic Golems in Volcano (Lv 10)
+    for (let i = 0; i < 4; i++) {
+      const spot = this.place(
+        2.5,
+        8,
+        (x, z) =>
+          this.regionOf(x, z) === 'volcano' &&
+          !this.isSand(x, z) &&
+          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) > 16 &&
+          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 8)
+      );
+      if (spot) spawnEnemy('golem', spot, 10);
+    }
+
+    // 1 Elder Lava Golem Boss in Volcano (Lv 15, 3x segmented HP bar)
+    {
+      const bossSpot = this.place(
+        3.5,
+        10,
+        (x, z) =>
+          this.regionOf(x, z) === 'volcano' &&
+          !this.isSand(x, z) &&
+          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) > 17 &&
+          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 28
+      );
+      spawnEnemy('boss_golem', bossSpot || { x: VOLCANO.x - 16, z: VOLCANO.z + 10 }, 15);
+    }
+
+    // 5 Plains Stags in Plains (Lv 1-2)
+    for (let i = 0; i < 5; i++) {
+      const spot = this.place(
+        2,
+        7,
+        (x, z) =>
+          this.regionOf(x, z) === 'plains' &&
+          !this.isSand(x, z) &&
+          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 7)
+      );
+      if (spot) spawnEnemy('stag', spot, 1 + (i % 2));
+    }
+  }
+
+
+  private buildHouseInterior(
+    house: { x: number; z: number; mesh: THREE.Mesh }
+  ): THREE.PointLight {
+    const part = (
+      parts: MergePart[],
+      x: number,
+      z: number,
+      o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
+    ) => this.add(this.merge(parts), ROOM.x + x, ROOM.z + z, o);
+    {
+      const floor: MergePart[] = [[this.box(10.4, 0.2, 8.4), 0x5c3c24, 0, -0.14, 0]];
+      for (let i = 0; i < 13; i++) {
+        floor.push([
+          this.box(0.74, 0.08, 8),
+          i % 2 ? 0x9c6b41 : 0x8f603a,
+          -4.62 + i * 0.77,
+          -0.03,
+          0,
+        ]);
+      }
+      part(floor, 0, 0).castShadow = false;
+      const walls: MergePart[] = [];
+      for (let i = 0; i < 7; i++) {
+        const y = 0.22 + i * 0.42;
+        const c = i % 2 ? 0x8a5a34 : 0x7a4e2e;
+        walls.push(
+          [this.cyl(0.22, 0.22, 10.4, 7), c, 0, y, -4.15, 0, Math.PI / 2],
+          [this.cyl(0.22, 0.22, 8.4, 7), c, -5.15, y, 0, Math.PI / 2, 0]
+        );
+      }
+      walls.push(
+        [this.cyl(0.3, 0.3, 3.2, 8), 0x5c3c24, -5.15, 1.5, -4.15],
+        [this.cyl(0.28, 0.28, 3, 8), 0x5c3c24, 5.15, 1.4, -4.15],
+        [this.cyl(0.28, 0.28, 3, 8), 0x5c3c24, -5.15, 1.4, 4.15],
+        [this.box(10.4, 0.28, 0.3), 0x5c3c24, 0, 0.1, 4.15],
+        [this.box(0.3, 0.28, 8.4), 0x5c3c24, 5.15, 0.1, 0]
+      );
+      part(walls, 0, 0);
+      part(
+        [
+          [this.box(2.2, 1.6, 0.2), 0x5a3b27, 0, 1.75, 0],
+          [this.box(1.9, 1.3, 0.24), 0x9fd8f2, 0, 1.75, 0.02],
+          [this.box(1.9, 0.4, 0.26), 0x6fae45, 0, 1.3, 0.03],
+          [this.box(0.1, 1.3, 0.3), 0x5a3b27, 0, 1.75, 0.04],
+          [this.box(1.9, 0.1, 0.3), 0x5a3b27, 0, 1.78, 0.04],
+          [this.box(2.4, 0.14, 0.45), 0x8a5a34, 0, 0.94, 0.12],
+          [this.box(0.32, 1.7, 0.14), 0xb4473a, -1.24, 1.72, 0.18],
+          [this.box(0.32, 1.7, 0.14), 0xb4473a, 1.24, 1.72, 0.18],
+        ],
+        -0.4,
+        -3.96
+      );
+      part(
+        [
+          [this.box(3, 0.04, 2.2), 0xa8453a, 0, 0.03, 0],
+          [this.box(2.5, 0.05, 1.7), 0xd9a35c, 0, 0.035, 0],
+          [this.box(1.8, 0.06, 1.1), 0x7d2d25, 0, 0.04, 0],
+          [this.box(1.5, 0.04, 0.5), 0x6d5a3a, 1, 0.03, 3.7],
+        ],
+        0,
+        0
+      ).castShadow = false;
+
+      // Bed (decorative)
+      part(
+        [
+          [this.box(1.9, 0.35, 3), 0x6d4a2c, 0, 0.3, 0],
+          [this.box(1.75, 0.25, 2.85), 0xf0e6d2, 0, 0.58, 0],
+          [this.box(1.8, 0.16, 1.8), 0x3f6fa8, 0, 0.74, 0.52],
+          [this.box(1.2, 0.2, 0.6), 0xffffff, 0, 0.8, -1.05],
+          [this.box(1.9, 1.2, 0.2), 0x5c3c24, 0, 0.7, -1.55],
+          [this.box(1.9, 0.7, 0.2), 0x5c3c24, 0, 0.45, 1.55],
+        ],
+        -3.9,
+        1.4
+      );
+      for (const z of [0.4, 1.4, 2.4]) this.block(ROOM.x - 3.9, ROOM.z + z, 0.8);
+
+      // Storage Chest
+      const chest = part(
+        [
+          [this.box(1.6, 0.75, 0.95), 0x8a5a34, 0, 0.38, 0],
+          [this.cyl(0.48, 0.48, 1.6, 10), 0x9a6a40, 0, 0.76, 0, 0, Math.PI / 2],
+          [this.box(0.14, 0.8, 1), 0x4a4a52, -0.55, 0.4, 0],
+          [this.box(0.14, 0.8, 1), 0x4a4a52, 0.55, 0.4, 0],
+          [this.box(0.26, 0.32, 0.1), 0xe8c84a, 0, 0.68, 0.52],
+        ],
+        -3.4,
+        -3.3
+      );
+      this.block(ROOM.x - 3.4, ROOM.z - 3.3, 0.85);
+      this.usable(
+        ROOM.x - 3.4,
+        ROOM.z - 3.3,
+        1.75,
+        () => tr(this.store.state.settings?.language, 'افتح الصندوق', 'Open Chest'),
+        () => this.openModal({ view: 'chest' }),
+        chest,
+        true
+      );
+
+      // Crafting Table
+      const table = part(
+        [
+          [this.box(2.2, 0.18, 1.15), 0xb07d4a, 0, 0.92, 0],
+          [this.box(0.16, 0.9, 0.16), 0x6d4a2c, -0.95, 0.45, -0.42],
+          [this.box(0.16, 0.9, 0.16), 0x6d4a2c, 0.95, 0.45, -0.42],
+          [this.box(0.16, 0.9, 0.16), 0x6d4a2c, -0.95, 0.45, 0.42],
+          [this.box(0.16, 0.9, 0.16), 0x6d4a2c, 0.95, 0.45, 0.42],
+          [this.box(1.9, 0.1, 0.9), 0x8a6038, 0, 0.35, 0],
+          [this.box(0.5, 0.18, 0.18), 0x8d9298, -0.5, 1.1, 0.1],
+          [this.box(0.09, 0.09, 0.6), 0x6d4a2c, -0.5, 1.06, 0.35],
+          [this.box(0.9, 0.04, 0.12), 0xb8bcc4, 0.4, 1.03, -0.15],
+          [this.box(0.16, 0.07, 0.25), 0x6d4a2c, 0.9, 1.04, -0.15],
+          [this.box(0.6, 0.14, 0.3), 0xd2a76b, 0.35, 1.08, 0.3],
+          [this.box(0.5, 0.5, 0.5), 0x7a5232, 0.55, 0.62, 0],
+        ],
+        1.9,
+        -3.3
+      );
+      this.block(ROOM.x + 1.45, ROOM.z - 3.3, 0.7);
+      this.block(ROOM.x + 2.35, ROOM.z - 3.3, 0.7);
+      this.usable(
+        ROOM.x + 1.9,
+        ROOM.z - 3.3,
+        1.85,
+        () => tr(this.store.state.settings?.language, 'طاولة التصنيع', 'Crafting Bench'),
+        () => this.openModal({ view: 'craft' }),
+        table,
+        true
+      );
+
+      // Cooking Oven
+      const oven = part(
+        [
+          [this.box(1.7, 1.25, 1.2), 0x8d8a86, 0, 0.62, 0],
+          [this.box(1.85, 0.16, 1.35), 0x6f6c69, 0, 1.33, 0],
+          [this.box(0.8, 0.65, 0.1), 0x1c1817, 0, 0.55, 0.6],
+          [this.cone(0.22, 0.5, 6), 0xff8a24, -0.12, 0.5, 0.64],
+          [this.cone(0.15, 0.36, 6), 0xffd23a, 0.16, 0.44, 0.66],
+          [this.box(0.55, 1.7, 0.55), 0x7a7774, 0.5, 2.2, -0.25],
+          [this.cyl(0.36, 0.28, 0.38, 10), 0x2f2f36, -0.3, 1.6, 0.1],
+          [this.cyl(0.3, 0.3, 0.05, 10), 0xc9763a, -0.3, 1.8, 0.1],
+        ],
+        3.9,
+        -3.2
+      );
+      this.block(ROOM.x + 3.9, ROOM.z - 3.2, 0.95);
+      this.usable(
+        ROOM.x + 3.9,
+        ROOM.z - 3.2,
+        1.9,
+        () => tr(this.store.state.settings?.language, 'اطبخ في الفرن', 'Use Cooking Stove'),
+        () => this.openModal({ view: 'cook' }),
+        oven,
+        true
+      );
+
+      // Shelf & Plant
+      part(
+        [
+          [this.box(0.4, 0.1, 1.8), 0x8a5a34, 0, 1.7, 0],
+          [this.cyl(0.13, 0.16, 0.3, 8), 0xc9763a, 0, 1.9, -0.55],
+          [this.cyl(0.11, 0.11, 0.4, 8), 0x4f8fb0, 0, 1.95, 0],
+          [this.ico(0.18), 0x55a845, 0, 1.93, 0.55],
+        ],
+        -4.82,
+        -1.8
+      );
+      part(
+        [
+          [this.cyl(0.28, 0.2, 0.45, 8), 0xb4633a, 0, 0.22, 0],
+          [this.blob(0.42), 0x3f9a3f, 0, 0.8, 0],
+        ],
+        4.5,
+        2.9
+      );
+      this.block(ROOM.x + 4.5, ROOM.z + 2.9, 0.4);
+    }
+
+    const ovenLight = new THREE.PointLight(0xff9a3a, 1.5, 6);
+    ovenLight.position.set(ROOM.x + 3.9, 1, ROOM.z - 2.2);
+    this.scene.add(ovenLight);
+
+    const doorOut = { x: house.x, z: house.z + 4.3 };
+    const doorIn = { x: ROOM.x + 1, z: ROOM.z + 3.2 };
+    this.usable(
+      doorOut.x,
+      doorOut.z,
+      1.3,
+      () => tr(this.store.state.settings?.language, 'ادخل البيت', 'Enter House'),
+      () => this.travel(true),
+      house.mesh
+    );
+    const doorMat = this.add(this.box(1.5, 0.06, 0.7), doorIn.x, ROOM.z + 3.75, {
+      mat: new THREE.MeshStandardMaterial({ color: 0xe8c84a }),
+    });
+    this.usable(
+      doorIn.x,
+      ROOM.z + 3.5,
+      1.1,
+      () => tr(this.store.state.settings?.language, 'اخرج من البيت', 'Exit to Island'),
+      () => this.travel(false),
+      doorMat,
+      true
+    );
+
+    return ovenLight;
+  }
+
+
+  private buildWell(): {
+    WELL: { x: number; z: number };
+    ripple: THREE.Mesh;
+    ring: THREE.Mesh;
+    bucket: THREE.Group;
+    rope: THREE.Mesh;
+  } {
+    const WELL = { x: FARM.x + 6, z: FARM.z + 2 };
+    {
+      const stone = this.lowMat();
+      stone.side = THREE.DoubleSide;
+      const wall = this.merge([
+        [new THREE.CylinderGeometry(1.15, 1.22, 1, 14, 2, true), 0x8d8a86, 0, 0.5],
+        [new THREE.CylinderGeometry(0.96, 0.96, 1, 14, 2, true), 0x55524f, 0, 0.5],
+      ]);
+      const m = this.add(wall, WELL.x, WELL.z, { mat: stone });
+      const rim: MergePart[] = [];
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        rim.push([
+          this.box(0.46, 0.17, 0.27).rotateY(Math.PI / 2 - a),
+          i % 2 ? 0xa39f9a : 0x938f8a,
+          Math.cos(a) * 1.07,
+          1.04,
+          Math.sin(a) * 1.07,
+        ]);
+      }
+      rim.push(
+        [this.cyl(0.09, 0.11, 2.9, 6), 0x6d4a2c, -1.25, 1.45, 0],
+        [this.cyl(0.09, 0.11, 2.9, 6), 0x6d4a2c, 1.25, 1.45, 0],
+        [this.cyl(0.07, 0.07, 2.7, 8), 0x8a6038, 0, 2.55, 0, 0, Math.PI / 2],
+        [this.box(3, 0.12, 0.9), 0xa63f32, 0, 3.2, -0.38, -0.5],
+        [this.box(3, 0.12, 0.9), 0xa63f32, 0, 3.2, 0.38, 0.5]
+      );
+      const top = this.add(this.merge(rim), WELL.x, WELL.z);
+      this.block(WELL.x, WELL.z, 1.3);
+      const wellUse = this.usable(
+        WELL.x,
+        WELL.z,
+        2.4,
+        () =>
+          `${tr(this.store.state.settings?.language, 'اجلب الماء', 'Draw Water')} (${Math.floor(this.store.state.well)}/30)`,
+        () => this.fetchWaterFn(),
+        m
+      );
+      top.userData.use = wellUse;
+      this.usables.push(top);
+    }
+
+    const ripple = new THREE.Mesh(
+      new THREE.RingGeometry(0.001, 0.95, 28, 7),
+      new THREE.MeshStandardMaterial({
+        color: 0x35b6dd,
+        emissive: 0x0b3a4a,
+        flatShading: true,
+        roughness: 0.2,
+        side: THREE.DoubleSide,
+      })
+    );
+    ripple.geometry.rotateX(-Math.PI / 2);
+    ripple.position.set(WELL.x, 0.8, WELL.z);
+    this.scene.add(ripple);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 0.9, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xe6fbff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    this.scene.add(ring);
+
+    const bucket = new THREE.Group();
+    bucket.add(
+      new THREE.Mesh(
+        this.merge([
+          [this.cyl(0.27, 0.2, 0.38, 10), 0x8a6038, 0, 0, 0],
+          [this.cyl(0.28, 0.28, 0.06, 10), 0x4a4a52, 0, 0.1, 0],
+          [this.cyl(0.235, 0.235, 0.03, 10), 0x35b6dd, 0, 0.18, 0],
+        ]),
+        this.lowMat()
+      )
+    );
+    const rope = new THREE.Mesh(
+      this.cyl(0.02, 0.02, 1, 5),
+      new THREE.MeshStandardMaterial({ color: 0xc9a066 })
+    );
+    bucket.position.set(WELL.x, 1.8, WELL.z);
+    this.scene.add(bucket, rope);
+
+    this.fetchWaterFn = () => {
+      const n = Math.min(10, Math.floor(this.store.state.well));
+      if (this.wellDraw > 0) return;
+      if (!n) {
+        this.store.say('البئر فارغة. انتظر قليلاً');
+        return;
+      }
+      this.store.state.well -= n;
+      this.wellDraw = 1400;
+      this.wellSplash = 1600;
+      this.store.gainItem('water', n);
+      this.store.say(`+${n} ماء`);
+    };
+
+    return { WELL, ripple, ring, bucket, rope };
+  }
+
+
+  private buildPlots(
+    chipGeo: THREE.BufferGeometry,
+    chipMats: Record<string, THREE.MeshStandardMaterial>
+  ): {
+    plots: {
+      id: string;
+      i: number;
+      x: number;
+      z: number;
+      soil: THREE.Mesh;
+      plants: THREE.Mesh[];
+      mark: THREE.Mesh;
+    }[];
+    isRipe: (s: { c: CropId | null; g: number }) => boolean;
+    soilDry: THREE.MeshStandardMaterial;
+    soilWet: THREE.MeshStandardMaterial;
+    soilLocked: THREE.MeshStandardMaterial;
+    young: Record<CropId, THREE.BufferGeometry>;
+    ripe: Record<CropId, THREE.BufferGeometry>;
+    dropMark: THREE.MeshBasicMaterial;
+    ripeMark: THREE.MeshBasicMaterial;
+  } {
+    const soilDry = new THREE.MeshStandardMaterial({ color: 0x8d6238, roughness: 1 });
+    const soilWet = new THREE.MeshStandardMaterial({ color: 0x4f321d, roughness: 0.8 });
+    const soilLocked = new THREE.MeshStandardMaterial({ color: 0x6f9446, roughness: 1 });
+    const leaves = (
+      n: number,
+      len: number,
+      wide: number,
+      rise: number,
+      droop: number,
+      c: [number, number]
+    ): MergePart[] =>
+      Array.from({ length: n }, (_, i) => [
+        this.blade(len, wide, rise, droop, (i * Math.PI * 2) / n + 0.3),
+        i % 2 ? c[0] : c[1],
+        0,
+        0.02,
+        0,
+      ]);
+    const stalks = (c: number, head: number): MergePart[] => {
+      const p: MergePart[] = [];
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4;
+        const r = i ? 0.17 : 0;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        p.push(
+          [this.cyl(0.014, 0.022, 0.75, 4), c, x, 0.38, z],
+          [this.cone(0.055, 0.24, 5), head, x, 0.84, z]
+        );
+      }
+      return p;
+    };
+    const young: Record<CropId, THREE.BufferGeometry> = {
+      lettuce: this.merge(leaves(5, 0.2, 0.08, 0.18, 0.05, [0x7fc24e, 0x9bd65f])),
+      carrot: this.merge(leaves(6, 0.2, 0.035, 0.3, 0.06, [0x4f9a35, 0x6cb445])),
+      wheat: this.merge(stalks(0x5aa83e, 0x7fc24e)),
+      tomato: this.merge([
+        [this.cyl(0.025, 0.035, 0.5, 5), 0x3f8636, 0, 0.25],
+        [this.blob(0.22), 0x4f9a35, 0, 0.45],
+      ]),
+    };
+    const ripe: Record<CropId, THREE.BufferGeometry> = {
+      lettuce: this.merge([
+        ...leaves(8, 0.36, 0.17, 0.22, 0.12, [0x7fc24e, 0x9bd65f]),
+        ...leaves(5, 0.2, 0.11, 0.3, 0.03, [0xb5e676, 0xcdf08e]),
+        [this.blob(0.15), 0xcdf08e, 0, 0.17],
+      ]),
+      carrot: this.merge([
+        ...leaves(9, 0.36, 0.045, 0.65, 0.2, [0x4f9a35, 0x6cb445]),
+        [this.cone(0.13, 0.26, 8), 0xf08a28, 0, 0.08, 0, Math.PI, 0],
+        [this.cyl(0.125, 0.12, 0.07, 8), 0xf08a28, 0, 0.23],
+      ]),
+      wheat: this.merge(stalks(0xcfa93a, 0xf0d25a)),
+      tomato: this.merge([
+        [this.cyl(0.03, 0.045, 0.85, 5), 0x8a6038, 0, 0.42],
+        [this.blob(0.3), 0x3f8636, 0, 0.52],
+        [this.blob(0.22), 0x55a845, 0.1, 0.8],
+        [this.ico(0.11), 0xe0372b, 0.26, 0.5, 0.14],
+        [this.ico(0.1), 0xe0372b, -0.2, 0.64, 0.2],
+        [this.ico(0.1), 0xf0502f, 0.12, 0.9, 0.14],
+        [this.ico(0.09), 0xe0372b, 0.08, 0.4, 0.3],
+      ]),
+    };
+    const cropMat = this.lowMat();
+    cropMat.side = THREE.DoubleSide;
+    const dropMark = new THREE.MeshBasicMaterial({ color: 0x58c8ff });
+    const ripeMark = new THREE.MeshBasicMaterial({ color: 0xffe14a });
+
+    this.spawnBurstFn = (p, kind) => {
+      for (let i = 0; i < 10; i++) {
+        const m = new THREE.Mesh(chipGeo, chipMats[kind]);
+        m.position.set(p.x + (this.rand() - 0.5), 0.8, p.z + (this.rand() - 0.5));
+        this.scene.add(m);
+        this.chips.push({
+          id: makeId('chip'),
+          m,
+          v: new THREE.Vector3(this.rand() - 0.5, this.rand() * 0.6, this.rand() - 0.5).multiplyScalar(0.006),
+          life: 600,
+        });
+      }
+    };
+
+    const plots: {
+      id: string;
+      i: number;
+      x: number;
+      z: number;
+      soil: THREE.Mesh;
+      plants: THREE.Mesh[];
+      mark: THREE.Mesh;
+    }[] = [];
+    const SPOTS: [number, number][] = [];
+    for (const col of [3, 4, 5]) for (const r of [0, 1, 2]) SPOTS.push([col, r]);
+    for (const col of [2, 1, 0]) for (const r of [0, 1, 2]) SPOTS.push([col, r]);
+    for (let col = 5; col >= 0; col--) SPOTS.push([col, 3]);
+
+    const isRipe = (s: { c: CropId | null; g: number }) =>
+      Boolean(s.c && s.g >= CROPS[s.c].min * 60);
+    const timeLeft = (s: { c: CropId | null; g: number }) => {
+      if (!s.c) return '0:00';
+      const t = Math.ceil(CROPS[s.c].min * 60 - s.g);
+      return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    };
+
+    SPOTS.forEach(([col, r], i) => {
+      const x = FARM.x - 12.4 + col * 2.1;
+      const z = FARM.z + 1 + r * 2.1;
+      const soil = this.add(this.box(1.8, 0.14, 1.8), x, z, { y: 0.05, mat: soilLocked });
+      if (import.meta.env.DEV) {
+        registerRuntimePlacement(soil, {
+          id: `plot-${i}`,
+          type: 'farm-plot',
+          properties: { index: i, column: col, row: r },
+        });
+      }
+      soil.castShadow = false;
+      for (const d of [-0.45, 0, 0.45]) {
+        const f = new THREE.Mesh(this.box(1.6, 0.06, 0.2), soil.material);
+        f.position.set(0, 0.09, d);
+        soil.add(f);
+      }
+      const plants = [
+        [-0.42, -0.42],
+        [0.42, -0.42],
+        [-0.42, 0.42],
+        [0.42, 0.42],
+      ].map(([dx, dz], k) => {
+        const m = new THREE.Mesh(young.lettuce, cropMat);
+        m.position.set(x + dx, 0.18, z + dz);
+        m.rotation.y = k * 1.7 + i;
+        m.visible = false;
+        m.castShadow = true;
+        this.scene.add(m);
+        return m;
+      });
+      const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), dropMark);
+      mark.visible = false;
+      this.scene.add(mark);
+      const pObj = { id: `plot-${i}`, i, x, z, soil, plants, mark };
+      plots.push(pObj);
+
+      this.usable(
+        x,
+        z,
+        1,
+        () => {
+          const lang = this.store.state.settings?.language;
+          const s = this.store.state.plots[i];
+          if (i >= this.store.state.open) {
+            const c = PLOT_COST[(this.store.state.open - 9) / 3];
+            return tr(lang, `افتح 3 أحواض (${c} ذهبية)`, `Unlock 3 Plots (${c}G)`);
+          }
+          if (!s.c) return tr(lang, 'ازرع', 'Plant');
+          if (isRipe(s)) return `${tr(lang, 'احصد', 'Harvest')} ${tItem(lang, s.c)}`;
+          return s.w
+            ? `${tItem(lang, s.c)} ${tr(lang, 'ينمو', 'growing')} ${timeLeft(s)}`
+            : `${tr(lang, 'اسق', 'Water')} ${tItem(lang, s.c)}`;
+        },
+        () => {
+          const s = this.store.state.plots[i];
+          if (i >= this.store.state.open) {
+            this.store.unlockPlots();
+          } else if (!s.c) {
+            this.openModal({ view: 'seed', arg: i });
+          } else if (isRipe(s)) {
+            const res = this.store.harvestPlot(i);
+            if (res) this.spawnBurstFn(pObj, 'herb');
+          } else if (!s.w) {
+            if (this.store.waterPlot(i)) this.spawnBurstFn(pObj, 'water');
+          } else {
+            this.store.say('ينمو… ' + timeLeft(s));
+          }
+        },
+        soil
+      );
+    });
+
+    return { plots, isRipe, soilDry, soilWet, soilLocked, young, ripe, dropMark, ripeMark };
+  }
+
+
+  private buildMarketStall(): void {
+    {
+      const x = FARM.x + 7.5;
+      const z = FARM.z + 9.5;
+      const m = this.add(
+        this.merge([
+          [this.box(2.4, 1, 0.9), 0x8a5a34, 0, 0.5, 0],
+          [this.box(2.6, 0.14, 1.1), 0xb07d4a, 0, 1.05, 0],
+          [this.cyl(0.08, 0.08, 2.5, 6), 0x6d4a2c, -1.2, 1.25, -0.45],
+          [this.cyl(0.08, 0.08, 2.5, 6), 0x6d4a2c, 1.2, 1.25, -0.45],
+          ...[-1.05, -0.35, 0.35, 1.05].map(
+            (dx, i): MergePart => [
+              this.box(0.7, 0.1, 1.5),
+              i % 2 ? 0xf0e6d2 : 0xc8402f,
+              dx,
+              2.5,
+              0,
+              0.2,
+              0,
+            ]
+          ),
+          [this.ico(0.18), 0xf08a28, -0.7, 1.28, 0.1],
+          [this.ico(0.18), 0xe0372b, -0.3, 1.26, 0.2],
+          [this.blob(0.24), 0x7fc24e, 0.25, 1.3, 0.1],
+          [this.cyl(0.2, 0.2, 0.3, 8), 0xd9b83f, 0.75, 1.27, 0.1],
+        ]),
+        x,
+        z
+      );
+      this.block(x - 0.6, z, 0.8);
+      this.block(x + 0.6, z, 0.8);
+      this.usable(
+        x,
+        z,
+        2.1,
+        () => tr(this.store.state.settings?.language, 'كشك السوق', 'Market Stall'),
+        () => this.openModal({ view: 'shop' }),
+        m
+      );
+    }
+  }
+
+
+  private setupResizeObserver(): void {
+    const resize = () => {
+      if (this.disposed) return;
+      const w = this.container.clientWidth || window.innerWidth;
+      const h = this.container.clientHeight || window.innerHeight;
+      const a = w / Math.max(1, h);
+      const half = a < 1 ? (6 / a) * 0.9 : 6;
+      this.renderer.setSize(w, h);
+      Object.assign(this.cam, {
+        left: -half * a,
+        right: half * a,
+        top: half,
+        bottom: -half,
+      });
+      this.cam.updateProjectionMatrix();
+    };
+    this.resizeObserver = new ResizeObserver(resize);
+    this.resizeObserver.observe(this.container);
+    resize();
+  }
+
+
+  private buildBaseMinimap(
+    house: { x: number; z: number; mesh: THREE.Mesh }
+  ): { baseMap: HTMLCanvasElement; toMap: (v: number) => number } {
+    const baseMap = document.createElement('canvas');
+    baseMap.width = baseMap.height = 208;
+    const toMap = (v: number) => 104 + v * 1.55;
+    {
+      const g = baseMap.getContext('2d');
+      if (g) {
+        const tint: Record<string, string> = {
+          forest: '#4f8f3a',
+          plains: '#b9bf55',
+          farm: '#8fbf6a',
+          volcano: '#6a5550',
+        };
+        for (let x = -66; x < 66; x += 1.5) {
+          for (let z = -66; z < 66; z += 1.5) {
+            if (this.insideIsland(x, z, 0)) {
+              g.fillStyle = this.isSand(x, z)
+                ? '#e4cf94'
+                : tint[this.regionOf(x, z)];
+              g.fillRect(toMap(x), toMap(z), 3, 3);
+            }
+          }
+        }
+        g.fillStyle = '#ff6a14';
+        g.beginPath();
+        g.arc(toMap(VOLCANO.x), toMap(VOLCANO.z), 9, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#a63f32';
+        g.fillRect(toMap(house.x) - 8, toMap(house.z) - 6, 16, 12);
+        g.strokeStyle = '#5a3b27';
+        g.lineWidth = 2;
+        g.strokeRect(toMap(FARM.x - 15), toMap(FARM.z - 15), 46, 46);
+      }
+    }
+
+    return { baseMap, toMap };
+  }
+
 
   private initScene(): void {
     resetIdCounter();
     let seed = 11;
-    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    this.rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const rand = this.rand;
+    const blob = (r: number, bump = 0.22) => this.blob(r, bump);
+    const blade = (
+      len: number,
+      wide: number,
+      rise: number,
+      droop: number,
+      yaw: number,
+      n = 4,
+      both = true
+    ) => this.blade(len, wide, rise, droop, yaw, n, both);
+    const merge = (parts: MergePart[]) => this.merge(parts);
+    const lowMat = () => this.lowMat();
+    const cyl = (a: number, b: number, h: number, n = 6) => this.cyl(a, b, h, n);
+    const cone = (r: number, h: number, n = 7) => this.cone(r, h, n);
+    const ico = (r: number) => this.ico(r);
+    const box = (w: number, h: number, d: number) => this.box(w, h, d);
+    const add = (
+      geo: THREE.BufferGeometry,
+      x: number,
+      z: number,
+      o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
+    ) => this.add(geo, x, z, o);
+    const block = (x: number, z: number, r: number) => this.block(x, z, r);
+    const free = (x: number, z: number) => this.free(x, z);
+    const place = (
+      minGap: number,
+      margin: number,
+      test: (x: number, z: number) => boolean
+    ) => this.place(minGap, margin, test);
+    const onPath = (x: number, z: number, w = 1.5) => this.onPath(x, z, w);
+    const inYard = (x: number, z: number, m = 0) => this.inYard(x, z, m);
 
     try {
       this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -1998,186 +3461,16 @@ export class IslandEngine {
     });
     scene.add(sun, sun.target);
 
-    const PATHS = [
-      [-27, 46, -27, -15],
-      [-27, 6, 26, 6],
-      [26, 6, 26, 28],
-      [26, 6, 18, -17],
-    ];
-    const onPath = (x: number, z: number, w = 1.5) =>
-      PATHS.some(([ax, az, bx, bz]) => {
-        const dx = bx - ax;
-        const dz = bz - az;
-        const u = Math.max(
-          0,
-          Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))
-        );
-        return Math.hypot(x - ax - dx * u, z - az - dz * u) < w;
-      });
-    const inYard = (x: number, z: number, m = 0) =>
-      Math.abs(x - FARM.x) < 15 + m && Math.abs(z - FARM.z) < 15 + m;
-
-    const blob = (r: number, bump = 0.22) => {
-      const g = new THREE.IcosahedronGeometry(r, 1).toNonIndexed();
-      const p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i);
-        const y = p.getY(i);
-        const z = p.getZ(i);
-        const k = 1 + Math.sin(x * 7.1 + y * 13.3 + z * 5.7) * bump;
-        p.setXYZ(i, x * k, y * k * 0.88, z * k);
-      }
-      return g;
-    };
-    const blade = (
-      len: number,
-      wide: number,
-      rise: number,
-      droop: number,
-      yaw: number,
-      n = 4,
-      both = true
-    ) => {
-      const pt = (u: number, s: number): [number, number, number] => [
-        len * u,
-        rise * Math.sin(u * Math.PI * 0.75) - droop * u * u,
-        s * wide * Math.sin(Math.PI * Math.min(0.92, u * 0.8 + 0.12)),
-      ];
-      const pos: number[] = [];
-      const tri = (
-        a: [number, number, number],
-        b: [number, number, number],
-        c: [number, number, number]
-      ) => {
-        pos.push(...a, ...b, ...c);
-        if (both) pos.push(...a, ...c, ...b);
-      };
-      for (let i = 0; i < n; i++) {
-        const a = i / n;
-        const b = (i + 1) / n;
-        tri(pt(a, -1), pt(b, -1), pt(b, 1));
-        tri(pt(a, -1), pt(b, 1), pt(a, 1));
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.rotateY(yaw);
-      return g;
-    };
-
-    type MergePart = [
-      THREE.BufferGeometry,
-      number,
-      number?,
-      number?,
-      number?,
-      number?,
-      number?,
-    ];
-    const merge = (parts: MergePart[]) => {
-      const pos: number[] = [];
-      const col: number[] = [];
-      for (const [geo, color, x = 0, y = 0, z = 0, rx = 0, rz = 0] of parts) {
-        const g = (geo.index ? geo.toNonIndexed() : geo.clone());
-        g.applyMatrix4(
-          new THREE.Matrix4()
-            .makeRotationFromEuler(new THREE.Euler(rx, 0, rz))
-            .setPosition(x, y, z)
-        );
-        const p = g.attributes.position;
-        const c = new THREE.Color(color);
-        for (let i = 0; i < p.count; i += 3) {
-          const k = 0.9 + rand() * 0.2;
-          for (let j = i; j < i + 3; j++) {
-            pos.push(p.getX(j), p.getY(j), p.getZ(j));
-            col.push(c.r * k, c.g * k, c.b * k);
-          }
-        }
-      }
-      const out = new THREE.BufferGeometry();
-      out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      out.computeVertexNormals();
-      return out;
-    };
-
-    const lowMat = () =>
-      new THREE.MeshStandardMaterial({
-        vertexColors: true,
-        flatShading: true,
-        roughness: 0.95,
-      });
-    const cyl = (a: number, b: number, h: number, n = 6) =>
-      new THREE.CylinderGeometry(a, b, h, n);
-    const cone = (r: number, h: number, n = 7) => new THREE.ConeGeometry(r, h, n);
-    const ico = (r: number) => new THREE.IcosahedronGeometry(r, 0);
-    const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-
     // Ground mesh
-    const groundColor = (x: number, z: number) => {
-      if (this.isSand(x, z)) return this.regionOf(x, z) === 'volcano' ? 0x8a7a68 : 0xe4cf94;
-      if (onPath(x, z)) return 0xb8945f;
-      const r = this.regionOf(x, z);
-      if (r === 'volcano')
-        return Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 17
-          ? 0x463c3a
-          : rand() > 0.5
-          ? 0x655a52
-          : 0x5d524b;
-      if (r === 'plains') return rand() > 0.5 ? 0xa9bd4e : 0x9fb347;
-      if (r === 'farm') return inYard(x, z) ? 0x86b350 : 0x74a847;
-      return rand() > 0.5 ? 0x6fae45 : 0x66a33f;
-    };
-    {
-      const N = 220;
-      const rings = [0];
-      const pos: number[] = [];
-      const col: number[] = [];
-      for (let i = 1; i <= 42; i++) rings.push(i / 42);
-      rings.push(1.06);
-      const point = (r: number, i: number): [number, number, number] => {
-        const a = (i / N) * Math.PI * 2;
-        const d = this.edge(a) * r;
-        return [
-          Math.cos(a) * d,
-          r > 1 ? -1.4 : r === 1 ? -0.15 : 0,
-          Math.sin(a) * d,
-        ];
-      };
-      const tri = (
-        a: [number, number, number],
-        b: [number, number, number],
-        c: [number, number, number]
-      ) => {
-        const x = (a[0] + b[0] + c[0]) / 3;
-        const z = (a[2] + b[2] + c[2]) / 3;
-        const color = new THREE.Color(
-          Math.min(a[1], b[1], c[1]) < -1 ? 0xbfa877 : groundColor(x, z)
-        ).multiplyScalar(0.95 + rand() * 0.08);
-        for (const p of [a, b, c]) {
-          pos.push(...p);
-          col.push(color.r, color.g, color.b);
-        }
-      };
-      for (let k = 0; k < rings.length - 1; k++) {
-        for (let i = 0; i < N; i++) {
-          const a = point(rings[k], i);
-          const b = point(rings[k], i + 1);
-          const c = point(rings[k + 1], i + 1);
-          const d = point(rings[k + 1], i);
-          tri(a, c, d);
-          if (k) tri(a, b, c);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      g.computeVertexNormals();
-      const mat = lowMat();
-      mat.side = THREE.DoubleSide;
-      const m = new THREE.Mesh(g, mat);
-      m.receiveShadow = true;
-      scene.add(m);
-    }
+    makeGroundMesh({
+      scene,
+      rand,
+      isSand: (x, z) => this.isSand(x, z),
+      regionOf: (x, z) => this.regionOf(x, z),
+      onPath,
+      inYard,
+      edge: (a: number) => this.edge(a),
+    });
 
     const water = new THREE.Mesh(
       new THREE.PlaneGeometry(240, 240, 56, 56),
@@ -2193,250 +3486,17 @@ export class IslandEngine {
     water.position.y = -0.45;
     scene.add(water);
 
-    const add = (
-      geo: THREE.BufferGeometry,
-      x: number,
-      z: number,
-      o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
-    ) => {
-      const m = new THREE.Mesh(geo, o.mat || lowMat());
-      m.position.set(x, o.y || 0, z);
-      m.rotation.y = o.ry || 0;
-      m.scale.setScalar(o.s || 1);
-      m.castShadow = m.receiveShadow = true;
-      scene.add(m);
-      return m;
-    };
-    const block = (x: number, z: number, r: number) =>
-      this.solids.push({ id: makeId('solid'), x, z, r });
-    const free = (x: number, z: number) => !this.isSand(x, z) && !onPath(x, z, 2);
-
-    const place = (
-      minGap: number,
-      margin: number,
-      test: (x: number, z: number) => boolean
-    ) => {
-      for (let n = 0; n < 400; n++) {
-        const x = (rand() - 0.5) * 122;
-        const z = (rand() - 0.5) * 122;
-        if (
-          this.insideIsland(x, z, margin) &&
-          test(x, z) &&
-          this.solids.every((s) => Math.hypot(s.x - x, s.z - z) > minGap)
-        ) {
-          return { x, z };
-        }
-      }
-      return null;
-    };
-
     // Trees
-    const leafyTree = (dark: number, mid: number, light: number) => {
-      const parts: MergePart[] = [
-        [cyl(0.2, 0.34, 2.3, 8), 0x7a5232, 0, 1.15],
-        [cyl(0.08, 0.14, 1.2, 6), 0x6b4529, 0.45, 2.1, 0, 0, -0.8],
-        [cyl(0.07, 0.12, 1, 6), 0x6b4529, -0.38, 2, 0.15, 0.25, 0.85],
-      ];
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        parts.push([
-          cone(0.13, 0.7, 5),
-          0x6b4529,
-          Math.cos(a) * 0.34,
-          0.16,
-          Math.sin(a) * 0.34,
-          Math.sin(a) * 1.25,
-          -Math.cos(a) * 1.25,
-        ]);
-      }
-      parts.push(
-        [blob(1.15), mid, 0, 2.95, 0],
-        [blob(0.82), dark, 0.95, 2.55, 0.25],
-        [blob(0.8), dark, -0.9, 2.6, -0.2],
-        [blob(0.75), dark, 0.1, 2.5, -0.9],
-        [blob(0.72), mid, -0.15, 2.55, 0.92],
-        [blob(0.78), light, 0.45, 3.55, 0.3],
-        [blob(0.72), mid, -0.55, 3.45, -0.25],
-        [blob(0.62), light, 0, 4.05, 0]
-      );
-      for (let i = 0; i < 34; i++) {
-        const a = i * 2.4;
-        const h = 2.4 + (i % 9) * 0.2;
-        const r = 1.45 - Math.abs(h - 3) * 0.45;
-        parts.push([
-          blade(0.42, 0.14, 0.08, 0.12, a),
-          i % 3 ? light : mid,
-          Math.cos(a) * r,
-          h,
-          -Math.sin(a) * r,
-        ]);
-      }
-      return merge(parts);
-    };
+    const leafyTree = (dark: number, mid: number, light: number) =>
+      makeLeafyTree(rand, dark, mid, light);
     const leafy = leafyTree(0x2f7a35, 0x449a3c, 0x66b84a);
     const oak = leafyTree(0x4c7a2a, 0x6f9c33, 0x9bbf45);
-    const pine = (() => {
-      const parts: MergePart[] = [[cyl(0.17, 0.32, 2, 8), 0x6b4529, 0, 1]];
-      [
-        [1.5, 1.15],
-        [1.32, 1.8],
-        [1.12, 2.45],
-        [0.9, 3.05],
-        [0.68, 3.6],
-        [0.44, 4.1],
-      ].forEach(([r, y], i) => {
-        parts.push([
-          cone(r * 0.86, 0.95, 10),
-          i % 2 ? 0x2d7745 : 0x24663c,
-          0,
-          y + 0.15,
-        ]);
-        const n = 11;
-        for (let k = 0; k < n; k++) {
-          const a = (k / n) * Math.PI * 2 + i * 0.5;
-          parts.push([
-            blade(r * 0.75, 0.17, 0.05, 0.36, a),
-            k % 2 ? 0x38894c : 0x2b7040,
-            Math.cos(a) * r * 0.52,
-            y,
-            -Math.sin(a) * r * 0.52,
-          ]);
-        }
-      });
-      parts.push([cone(0.2, 0.8, 7), 0x45985a, 0, 4.65]);
-      return merge(parts);
-    })();
-    const burnt = merge([
-      [cyl(0.16, 0.36, 1.6, 7), 0x2a2320, 0, 0.8],
-      [cyl(0.11, 0.17, 1.5, 7), 0x231e1c, 0.1, 2.2, 0, 0, -0.14],
-      [cyl(0.02, 0.1, 0.9, 6), 0x1c1817, 0.12, 3.3, 0.05, 0.1, 0.1],
-      [cyl(0.05, 0.12, 1.4), 0x211c1a, 0.55, 2.2, 0, 0, -0.9],
-      [cyl(0.02, 0.06, 0.7), 0x191615, 1.15, 2.85, 0, 0, -0.35],
-      [cyl(0.04, 0.1, 1.1), 0x2f2724, -0.4, 1.9, 0.1, 0, 0.95],
-      [cyl(0.015, 0.05, 0.6), 0x1c1817, -0.85, 2.4, 0.2, 0.2, 0.3],
-      [cyl(0.03, 0.08, 0.9), 0x1c1817, 0.05, 2.9, -0.3, -0.7, 0],
-      [cone(0.14, 0.7, 5), 0x2a2320, 0.35, 0.15, 0, 0, -1.3],
-      [cone(0.14, 0.7, 5), 0x2a2320, -0.25, 0.15, 0.28, 1.3, 0.9],
-      [ico(0.07), 0xff7a1f, 0.17, 1.1, 0.2],
-      [ico(0.05), 0xff9a2f, -0.05, 2.1, 0.17],
-    ]);
-    const palm = (() => {
-      const parts: MergePart[] = [];
-      const bend = (u: number) => u * u * 0.7;
-      for (let i = 0; i < 9; i++) {
-        const u = i / 9;
-        parts.push([
-          cyl(0.15 - u * 0.05, 0.22 - u * 0.07, 0.5, 8),
-          i % 2 ? 0x9a7043 : 0x84603a,
-          bend(u),
-          0.24 + i * 0.46,
-          0,
-          0,
-          -u * 0.32,
-        ]);
-      }
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2;
-        parts.push([
-          blade(2.3, 0.42, 0.75, 1.15, a),
-          i % 2 ? 0x3f9a3f : 0x56ad45,
-          0.7,
-          4.2,
-          0,
-        ]);
-      }
-      for (let i = 0; i < 5; i++) {
-        const a = i * 1.26;
-        parts.push([blade(1.3, 0.25, 0.8, 0.3, a), 0x6cbc4e, 0.7, 4.25, 0]);
-      }
-      for (const [x, z] of [
-        [0.9, 0.1],
-        [0.55, 0.2],
-        [0.65, -0.2],
-      ]) {
-        parts.push([blob(0.2, 0.05), 0x6d4a2a, x, 4.02, z]);
-      }
-      return merge(parts);
-    })();
-    const cedar = (() => {
-      const parts: MergePart[] = [
-        [cyl(0.18, 0.42, 3.3, 8), 0x6b4a2f, 0, 1.65],
-        [cyl(0.26, 0.34, 0.5, 8), 0x5b3d27, 0, 0.25],
-      ];
-      const layers: [number, number][] = [
-        [1.7, 2.15],
-        [1.45, 2.8],
-        [1.12, 3.4],
-        [0.78, 3.95],
-      ];
-      layers.forEach(([r, y], i) => {
-        parts.push([cone(r, 1.05, 11), i % 2 ? 0x2f6b52 : 0x397a5e, 0, y]);
-        const n = 9;
-        for (let k = 0; k < n; k++) {
-          const a = (k / n) * Math.PI * 2 + i * 0.6;
-          parts.push([
-            blade(r * 0.95, 0.2, 0.28, 0.62, a),
-            k % 2 ? 0x3d8566 : 0x34755a,
-            0,
-            y - 0.1,
-          ]);
-        }
-      });
-      parts.push([cone(0.34, 1, 8), 0x50987a, 0, 4.5]);
-      parts.push([ico(0.12), 0x7fc4a0, 0, 5]);
-      return merge(parts);
-    })();
-    const avallon = (() => {
-      const parts: MergePart[] = [
-        [cyl(0.2, 0.46, 2.9, 8), 0xcfb887, 0, 1.45],
-        [cyl(0.34, 0.5, 0.5, 8), 0xb89a6a, 0, 0.25],
-      ];
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        parts.push([
-          blob(0.18, 0.1),
-          0xc4a878,
-          Math.cos(a) * 0.32,
-          0.14,
-          Math.sin(a) * 0.32,
-        ]);
-      }
-      parts.push(
-        [blob(1.35), 0xffe9a6, 0, 3.55, 0],
-        [blob(0.9), 0xffd45e, 0.95, 3.15, 0.3],
-        [blob(0.86), 0xffd45e, -0.9, 3.2, -0.25],
-        [blob(0.8), 0xfff3c8, 0.1, 3.1, -0.95],
-        [blob(0.78), 0x9fe8ff, -0.15, 3.15, 0.95],
-        [blob(0.72), 0xfffbe0, 0.4, 4.2, 0.3],
-        [blob(0.66), 0xffe9a6, -0.5, 4.15, -0.2],
-        [blob(0.5), 0xffffff, 0, 4.75, 0]
-      );
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2 + 0.3;
-        parts.push([
-          blade(1.7, 0.24, 1.15, 0.3, a),
-          i % 3 ? 0xffe9a6 : 0x9fe8ff,
-          0,
-          3.4 + (i % 4) * 0.18,
-        ]);
-      }
-      for (let i = 0; i < 12; i++) {
-        const a = i * 2.399;
-        const r = 1.4 + (i % 4) * 0.22;
-        parts.push([
-          ico(0.1 + (i % 3) * 0.03),
-          i % 2 ? 0xfff3c8 : 0x8fdcff,
-          Math.cos(a) * r,
-          3.5 + (i % 5) * 0.38,
-          Math.sin(a) * r,
-        ]);
-      }
-      return merge(parts);
-    })();
-    const stumpGeo = merge([
-      [cyl(0.3, 0.38, 0.4), 0x7a5232, 0, 0.2],
-      [cyl(0.27, 0.27, 0.04), 0xd2a76b, 0, 0.42],
-    ]);
+    const pine = makePine(rand);
+    const burnt = makeBurnt(rand);
+    const palm = makePalm(rand);
+    const cedar = makeCedar(rand);
+    const avallon = makeAvallon(rand);
+    const stumpGeo = makeStump(rand);
     const treeGeo: Record<TreeTypeId, THREE.BufferGeometry> = {
       leafy,
       oak,
@@ -2512,639 +3572,16 @@ export class IslandEngine {
       this.solids.push(n);
     };
 
-    // Volcano
-    const mountain = (() => {
-      const prof = [
-        [14, 0],
-        [11, 2.2],
-        [8, 5],
-        [6, 8],
-        [4.4, 10.5],
-        [3.3, 11.3],
-        [2.4, 10.2],
-      ];
-      const N = 22;
-      const R = prof.map(([r, y], k) =>
-        Array.from({ length: N }, (_, i) => {
-          const a = (i / N) * Math.PI * 2;
-          const j = 1 + (k && k < 6 ? (rand() - 0.5) * 0.2 : 0);
-          return [
-            Math.cos(a) * r * j,
-            y + (k && k < 6 ? (rand() - 0.5) * 0.6 : 0),
-            Math.sin(a) * r * j,
-          ];
-        })
-      );
-      const pos: number[] = [];
-      const col: number[] = [];
-      const lava: number[] = [];
-      for (let k = 0; k < R.length - 1; k++) {
-        for (let i = 0; i < N; i++) {
-          const n = (i + 1) % N;
-          const a = R[k][i];
-          const b = R[k][n];
-          const c = R[k + 1][n];
-          const d = R[k + 1][i];
-          for (const t of [
-            [a, c, b],
-            [a, d, c],
-          ]) {
-            const color = new THREE.Color(
-              k > 3 ? 0x2e2523 : k % 2 ? 0x55443e : 0x4a3c38
-            ).multiplyScalar(0.9 + rand() * 0.2);
-            for (const p of t) {
-              pos.push(...p);
-              col.push(color.r, color.g, color.b);
-            }
-          }
-        }
-      }
-      for (const i of [2, 7, 13, 18]) {
-        for (let k = 1; k < 5; k++) {
-          const lift = (p: number[]) => [p[0] * 1.025, p[1] + 0.08, p[2] * 1.025];
-          const a = lift(R[k][i]);
-          const b = lift(R[k + 1][i]);
-          const c = lift(R[k][(i + 1) % N]);
-          const m = a.map((v, j) => v + (c[j] - v) * 0.4);
-          const n = b.map(
-            (v, j) => v + (lift(R[k + 1][(i + 1) % N])[j] - v) * 0.4
-          );
-          lava.push(...a, ...n, ...m, ...a, ...b, ...n);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      g.computeVertexNormals();
-      const group = new THREE.Group();
-      group.position.set(VOLCANO.x, 0, VOLCANO.z);
-      scene.add(group);
-      const mat = lowMat();
-      mat.transparent = true;
-      mat.side = THREE.DoubleSide;
-      const body = new THREE.Mesh(g, mat);
-      body.castShadow = true;
-      group.add(body);
-      const hot = new THREE.MeshBasicMaterial({
-        color: 0xff6a14,
-        side: THREE.DoubleSide,
-        transparent: true,
-      });
-      const lg = new THREE.BufferGeometry();
-      lg.setAttribute('position', new THREE.Float32BufferAttribute(lava, 3));
-      group.add(new THREE.Mesh(lg, hot));
-      const top = new THREE.Mesh(new THREE.CircleGeometry(2.9, 18), hot);
-      top.rotation.x = -Math.PI / 2;
-      top.position.y = 10.5;
-      group.add(top);
-      const glow = new THREE.PointLight(0xff5a14, 2.2, 24);
-      glow.position.y = 13;
-      group.add(glow);
-      const smoke = Array.from({ length: 9 }, () => {
-        const m = new THREE.Mesh(
-          ico(1),
-          new THREE.MeshBasicMaterial({
-            color: 0x6b6466,
-            transparent: true,
-            depthWrite: false,
-          })
-        );
-        group.add(m);
-        return m;
-      });
-      block(VOLCANO.x, VOLCANO.z, 13.4);
-      return { mat, hot, smoke };
-    })();
-
-    const poolsMat = new THREE.MeshBasicMaterial({ color: 0xff6a14 });
-    for (let i = 0; i < 9; i++) {
-      const p = place(
-        3.5,
-        5,
-        (x, z) => this.regionOf(x, z) === 'volcano' && free(x, z)
-      );
-      if (!p) continue;
-      const r = 0.8 + rand() * 1.1;
-      const rim = add(new THREE.CircleGeometry(r * 1.3, 9), p.x, p.z, {
-        y: 0.02,
-        mat: new THREE.MeshStandardMaterial({ color: 0x231c1b }),
-      });
-      rim.rotation.x = -Math.PI / 2;
-      const hot = add(new THREE.CircleGeometry(r, 9), p.x, p.z, {
-        y: 0.04,
-        mat: poolsMat,
-      });
-      hot.rotation.x = -Math.PI / 2;
-      hot.castShadow = false;
-      this.lavaPools.push({ id: makeId('lava'), x: p.x, z: p.z, r });
-      block(p.x, p.z, r);
-    }
-
-    const ores = [0xd9843b, 0x62d6e8, 0xe8c84a, 0xb06be0].map((c) =>
-      merge([
-        [new THREE.DodecahedronGeometry(0.8, 0), 0x4f4a4c, 0, 0.35],
-        [new THREE.DodecahedronGeometry(0.45, 0), 0x423e40, 0.65, 0.2, 0.3],
-        [cone(0.22, 0.8, 4), c, -0.2, 1.05, 0.1, 0, 0.4],
-        [cone(0.17, 0.6, 4), c, 0.28, 0.95, -0.2, -0.4, -0.3],
-        [ico(0.18), c, 0.3, 0.45, 0.62],
-      ])
-    );
-    for (let i = 0; i < 46; i++) {
-      const p = place(
-        2.3,
-        3,
-        (x, z) => this.regionOf(x, z) === 'volcano' && free(x, z)
-      );
-      if (!p) continue;
-      addRock(ores[i % 4], p, 0.7 + rand() * 0.6, 'ore');
-    }
-    // Charred trees are tier 4, so they only spawn on the second island.
-    for (let i = 0; i < 45; i++) {
-      addTree(
-        burnt,
-        place(2.6, 4, (x, z) => this.regionOf(x, z) === 'volcano' && free(x, z)),
-        'burnt'
-      );
-    }
+    const mountain = this.buildVolcano(burnt, addTree, addRock);
 
     // Farm & House
-    const wallMat = lowMat();
-    wallMat.transparent = true;
-    const house = (() => {
-      const parts: MergePart[] = [];
-      for (let i = 0; i < 7; i++) {
-        const y = 0.28 + i * 0.46;
-        for (const z of [-3, 3]) {
-          parts.push([
-            cyl(0.25, 0.25, 8.5, 7),
-            i % 2 ? 0x8a5a34 : 0x7a4e2e,
-            0,
-            y,
-            z,
-            0,
-            Math.PI / 2,
-          ]);
-        }
-        for (const x of [-4, 4]) {
-          parts.push([
-            cyl(0.25, 0.25, 6.5, 7),
-            i % 2 ? 0x7a4e2e : 0x8a5a34,
-            x,
-            y + 0.2,
-            0,
-            Math.PI / 2,
-            0,
-          ]);
-        }
-      }
-      for (const s of [-1, 1]) {
-        parts.push([box(9.2, 0.25, 4.5), 0xa63f32, 0, 4.4, s * 1.75, s * 0.62, 0]);
-        parts.push([box(9.3, 0.3, 0.3), 0x7d2d25, 0, 3.2, s * 3.58]);
-      }
-      parts.push([box(9.3, 0.35, 0.4), 0x7d2d25, 0, 5.68, 0]);
-      for (const x of [-4, 4]) {
-        for (const [w, y] of [
-          [5, 3.65],
-          [3.4, 4.3],
-          [1.7, 4.95],
-        ]) {
-          parts.push([box(0.3, 0.68, w), 0x9a6a40, x, y, 0]);
-        }
-      }
-      parts.push(
-        [box(1.4, 2.4, 0.2), 0x4a2e1c, 0, 1.2, 3.25],
-        [ico(0.1), 0xe8c84a, 0.45, 1.15, 3.4]
-      );
-      for (const x of [-2.4, 2.4]) {
-        parts.push(
-          [box(1.3, 1.1, 0.2), 0x5a3b27, x, 1.8, 3.25],
-          [box(1, 0.8, 0.24), 0xffd98a, x, 1.8, 3.27],
-          [box(0.1, 0.8, 0.28), 0x5a3b27, x, 1.8, 3.28]
-        );
-      }
-      parts.push(
-        [box(0.9, 2.6, 0.9), 0x8d8a86, 2.6, 5.3, -1.4],
-        [box(2.4, 0.25, 1), 0x9a9690, 0, 0.12, 3.8]
-      );
-      const pos = { x: FARM.x - 4, z: FARM.z - 7, mesh: null as unknown as THREE.Mesh };
-      pos.mesh = add(merge(parts), pos.x, pos.z, { mat: wallMat });
-      for (let x = -4; x <= 4; x += 1.33) {
-        for (let z = -2.7; z <= 2.7; z += 1.35) {
-          block(pos.x + x, pos.z + z, 0.75);
-        }
-      }
-      return pos;
-    })();
+    const { house, wallMat } = this.buildFarm();
 
-    const post = merge([
-      [cyl(0.14, 0.17, 1.3), 0x8a6038, 0, 0.65],
-      [cone(0.17, 0.25, 6), 0x6d4a2c, 0, 1.42],
-    ]);
-    const rails = merge([
-      [box(1.7, 0.13, 0.09), 0xa57a4a, 0, 0.55],
-      [box(1.7, 0.13, 0.09), 0xa57a4a, 0, 1.02],
-    ]);
-    for (let side = 0; side < 4; side++) {
-      for (let u = -15; u < 15; u += 1.5) {
-        const mid = u + 0.75;
-        const at = (v: number): [number, number] =>
-          [
-            [v, 15],
-            [15, -v],
-            [-v, -15],
-            [-15, v],
-          ][side] as [number, number];
-        const gate = side === 0 && Math.abs(mid - 1) < 2.6;
-        const [px, pz] = at(u);
-        if (!(side === 0 && Math.abs(u - 1) < 2.2)) {
-          add(post, FARM.x + px, FARM.z + pz);
-        }
-        if (gate) continue;
-        const [mx, mz] = at(mid);
-        add(rails, FARM.x + mx, FARM.z + mz, { ry: side % 2 ? Math.PI / 2 : 0 });
-        for (const d of [-0.5, 0, 0.5]) {
-          const [bx, bz] = at(mid + d);
-          block(FARM.x + bx, FARM.z + bz, 0.3);
-        }
-      }
-    }
+    this.buildForest(treeGeo, addTree);
 
-    // Farm gate
-    {
-      const gx = FARM.x + 1;
-      const gz = FARM.z + 15;
-      add(
-        merge([
-          [cyl(0.28, 0.34, 3.4), 0x6d4a2c, -2.4, 1.7],
-          [cyl(0.28, 0.34, 3.4), 0x6d4a2c, 2.4, 1.7],
-          [box(5.8, 0.4, 0.45), 0x8a5a34, 0, 3.4],
-          [box(2.2, 0.7, 0.2), 0xc9a066, 0, 2.9],
-          [cone(0.4, 0.5, 4), 0x7d2d25, -2.4, 3.9],
-          [cone(0.4, 0.5, 4), 0x7d2d25, 2.4, 3.9],
-        ]),
-        gx,
-        gz
-      );
-      const leaf: MergePart[] = [];
-      for (let i = 0; i < 5; i++) {
-        leaf.push([box(0.18, 1.5, 0.09), 0xa57a4a, 0.2 + i * 0.42, 0.85]);
-      }
-      leaf.push(
-        [box(2, 0.14, 0.12), 0x8a6038, 1.05, 0.5],
-        [box(2, 0.14, 0.12), 0x8a6038, 1.05, 1.25]
-      );
-      const openGate = merge(leaf);
-      add(openGate, gx - 2.2, gz, { ry: 1.9 });
-      add(openGate, gx + 2.2, gz, { ry: 1.25 });
-      block(gx - 2.4, gz, 0.4);
-      block(gx + 2.4, gz, 0.4);
-    }
+    const { wind, swayMat } = this.buildRocksAndGrass(addRock);
 
-    // Hay bales
-    {
-      const hay = merge([
-        [cyl(0.8, 0.8, 1.2, 10), 0xdcb54e, 0, 0.8, 0, 0, Math.PI / 2],
-        [cyl(0.81, 0.81, 0.12, 10), 0xa57a2e, 0, 0.8, 0, 0, Math.PI / 2],
-      ]);
-      for (const [x, z] of [
-        [9, -9],
-        [10.5, -7.5],
-        [11, 5],
-      ]) {
-        add(hay, FARM.x + x, FARM.z + z, { ry: rand() * 3 });
-        block(FARM.x + x, FARM.z + z, 0.9);
-      }
-    }
-
-    const FOREST_MIX: TreeTypeId[] = ['leafy', 'pine', 'oak', 'leafy', 'pine'];
-    // Perimeter & forest trees
-    for (let side = 0; side < 4; side++) {
-      for (let u = -17; u <= 17; u += 3.1) {
-        const [x, z] = [
-          [u, 18],
-          [18, -u],
-          [-u, -18],
-          [-18, u],
-        ][side];
-        const p = {
-          x: FARM.x + x + (rand() - 0.5),
-          z: FARM.z + z + (rand() - 0.5),
-        };
-        if (this.insideIsland(p.x, p.z, 5.8) && !onPath(p.x, p.z, 3.5)) {
-          const type: TreeTypeId = rand() > 0.4 ? 'pine' : 'leafy';
-          addTree(treeGeo[type], p, type);
-        }
-      }
-    }
-    for (let i = 0; i < 22; i++) {
-      addTree(
-        leafy,
-        place(
-          3,
-          6,
-          (x, z) =>
-            this.regionOf(x, z) === 'farm' && !inYard(x, z, 4) && free(x, z)
-        ),
-        'leafy'
-      );
-    }
-    for (let i = 0; i < 110; i++) {
-      const type = FOREST_MIX[i % FOREST_MIX.length];
-      addTree(
-        treeGeo[type],
-        place(
-          3.1,
-          6,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            free(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 7
-        ),
-        type
-      );
-    }
-    for (let i = 0; i < 30; i++) {
-      addTree(
-        palm,
-        place(
-          3,
-          1.5,
-          (x, z) =>
-            this.isSand(x, z) &&
-            this.regionOf(x, z) !== 'volcano' &&
-            !onPath(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 5
-        ),
-        'palm'
-      );
-    }
-    // Cedar (tier 3) and Avallon (tier 5) only spawn on the second island.
-    for (let i = 0; i < 26; i++) {
-      addTree(
-        cedar,
-        place(
-          3.1,
-          6,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            free(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 10
-        ),
-        'cedar'
-      );
-    }
-    for (let i = 0; i < 6; i++) {
-      addTree(
-        cedar,
-        place(6, 6, (x, z) => this.regionOf(x, z) === 'plains' && free(x, z)),
-        'cedar'
-      );
-    }
-    for (let i = 0; i < 5; i++) {
-      addTree(
-        avallon,
-        place(
-          4.5,
-          8,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            free(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 14
-        ),
-        'avallon'
-      );
-    }
-    for (let i = 0; i < 10; i++) {
-      addTree(
-        leafy,
-        place(6, 6, (x, z) => this.regionOf(x, z) === 'plains' && free(x, z)),
-        'leafy'
-      );
-    }
-
-    // Rocks & swaying grass/flowers
-    const rockGeo = merge([
-      [new THREE.DodecahedronGeometry(0.8, 0), 0x8d9298, 0, 0.35],
-      [new THREE.DodecahedronGeometry(0.45, 0), 0x767b82, 0.65, 0.2, 0.3],
-    ]);
-    for (let i = 0; i < 55; i++) {
-      const p = place(2.2, 2, (x, z) => {
-        const r = this.regionOf(x, z);
-        return (
-          (r === 'forest' || r === 'plains') &&
-          !onPath(x, z, 2) &&
-          Math.hypot(x - BEACH.x, z - BEACH.z) > 5
-        );
-      });
-      if (!p) continue;
-      addRock(rockGeo, p, 0.6 + rand() * 0.7, 'stone');
-    }
-
-    const wind = { value: 0 };
-    const swayMat = () => {
-      const m = lowMat();
-      m.side = THREE.DoubleSide;
-      m.onBeforeCompile = (sh) => {
-        sh.uniforms.wind = wind;
-        sh.vertexShader =
-          'uniform float wind;\n' +
-          sh.vertexShader.replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat k=sin(wind+instanceMatrix[3].x*.7+instanceMatrix[3].z*.5)*position.y*.16;transformed.x+=k;transformed.z+=k*.6;\n#endif'
-          );
-      };
-      return m;
-    };
-    const scatter = (
-      geo: THREE.BufferGeometry,
-      count: number,
-      test: (x: number, z: number) => boolean,
-      still = false,
-      runtimePlacementType = 'unclassified'
-    ) => {
-      const cells = new Map<string, THREE.Matrix4[]>();
-      const d = new THREE.Object3D();
-      const mat = still ? lowMat() : swayMat();
-      let n = 0;
-      for (let i = 0; i < count * 12 && n < count; i++) {
-        const x = (rand() - 0.5) * 122;
-        const z = (rand() - 0.5) * 122;
-        if (!this.insideIsland(x, z, 1) || !test(x, z)) continue;
-        d.position.set(x, 0, z);
-        d.rotation.y = rand() * 6;
-        d.scale.setScalar(0.6 + rand() * 0.8);
-        d.updateMatrix();
-        const key = `${Math.floor(x / 20)},${Math.floor(z / 20)}`;
-        if (!cells.has(key)) cells.set(key, []);
-        cells.get(key)!.push(d.matrix.clone());
-        n++;
-      }
-      for (const [key, list] of cells) {
-        const [i, j] = key.split(',').map(Number);
-        const g = geo.clone();
-        g.boundingSphere = new THREE.Sphere(
-          new THREE.Vector3(i * 20 + 10, 0, j * 20 + 10),
-          16
-        );
-        const mesh = new THREE.InstancedMesh(g, mat, list.length);
-        list.forEach((m, k) => mesh.setMatrixAt(k, m));
-        if (import.meta.env.DEV) {
-          registerRuntimePlacement(mesh, {
-            id: `scatter:${runtimePlacementType}:${key}`,
-            type: runtimePlacementType,
-          });
-        }
-        mesh.receiveShadow = true;
-        scene.add(mesh);
-      }
-    };
-
-    const tuft = (
-      n: number,
-      len: number,
-      wide: number,
-      rise: number,
-      droop: number,
-      colors: number[]
-    ) =>
-      merge(
-        Array.from({ length: n }, (_, i) => [
-          blade(len * (0.7 + (i % 3) * 0.2), wide, rise * (0.75 + (i % 2) * 0.35), droop, i * 2.4, 2, false),
-          colors[i % colors.length],
-          0,
-          0,
-          0,
-        ])
-      );
-    const flower = (c: number) => {
-      const parts: MergePart[] = [
-        [cyl(0.015, 0.02, 0.34, 4), 0x4d8a33, 0, 0.17],
-        [blade(0.2, 0.06, 0.1, 0.06, 0.5), 0x5fa23d, 0, 0.05],
-        [blade(0.18, 0.05, 0.09, 0.06, 3.6), 0x5fa23d, 0, 0.08],
-        [ico(0.045), 0xf6c93b, 0, 0.37],
-      ];
-      for (let i = 0; i < 6; i++) {
-        parts.push([
-          blade(0.15, 0.055, 0.04, 0.02, (i / 6) * Math.PI * 2),
-          c,
-          0,
-          0.35,
-        ]);
-      }
-      return merge(parts);
-    };
-    const grassy = (x: number, z: number) => {
-      const r = this.regionOf(x, z);
-      return free(x, z) && (r === 'forest' || (r === 'farm' && !inYard(x, z)));
-    };
-    const plain = (x: number, z: number) =>
-      this.regionOf(x, z) === 'plains' && free(x, z);
-    const woods = (x: number, z: number) =>
-      this.regionOf(x, z) === 'forest' && free(x, z);
-
-    scatter(tuft(7, 0.36, 0.035, 0.55, 0.1, [0x7fc24e, 0x5f9e3c, 0x8fcf58]), 1900, grassy, false, 'grass-short');
-    scatter(tuft(9, 0.5, 0.035, 1.05, 0.25, [0xf4ee8a, 0xd8e66c, 0xfff59a, 0xc4da62]), 1700, plain, false, 'grass-plains');
-    scatter(tuft(9, 0.75, 0.13, 0.6, 0.45, [0x3f8f3a, 0x55a845, 0x2f7a35]), 330, woods, false, 'grass-forest');
-    scatter(
-      merge([
-        [blob(0.45), 0x3f8636, 0, 0.3],
-        [blob(0.32), 0x58a343, 0.36, 0.22, 0.12],
-        [blob(0.3), 0x347530, -0.32, 0.2, -0.12],
-        [ico(0.06), 0xd9433a, 0.18, 0.6, 0.2],
-        [ico(0.06), 0xd9433a, -0.2, 0.45, 0.18],
-        [ico(0.06), 0xd9433a, 0.45, 0.4, -0.05],
-      ]),
-      170,
-      (x, z) => woods(x, z) || (plain(x, z) && rand() < 0.3),
-      true,
-      'berry-bush'
-    );
-    scatter(
-      merge([
-        [cyl(0.05, 0.07, 0.22, 6), 0xf0e6d2, 0, 0.11],
-        [cone(0.18, 0.16, 8), 0xc8402f, 0, 0.28],
-        [cyl(0.035, 0.045, 0.13, 6), 0xf0e6d2, 0.2, 0.065, 0.08],
-        [cone(0.11, 0.1, 7), 0xd9573a, 0.2, 0.17, 0.08],
-        [ico(0.025), 0xfff4e0, 0.06, 0.32, 0.07],
-      ]),
-      120,
-      woods,
-      true,
-      'forest-flower'
-    );
-    for (const [c, n] of [
-      [0xf2e36b, 240],
-      [0xe8705f, 170],
-      [0xa98be8, 160],
-    ]) {
-      scatter(
-        flower(c),
-        n,
-        (x, z) => plain(x, z) || (c !== 0xa98be8 && grassy(x, z) && rand() < 0.25),
-        false,
-        `flower-${c.toString(16)}`
-      );
-    }
-    scatter(
-      merge([[ico(0.12), 0x2b2626, 0, 0.04]]),
-      260,
-      (x, z) => this.regionOf(x, z) === 'volcano' && free(x, z),
-      true,
-      'volcanic-rubble'
-    );
-    scatter(merge([[ico(0.1), 0xf3ead7, 0, 0.04]]), 220, (x, z) => this.isSand(x, z), true, 'beach-pebbles');
-
-    // Healing herbs
-    const herbParts: MergePart[] = [];
-    for (let i = 0; i < 8; i++) {
-      herbParts.push([
-        blade(0.62, 0.17, 0.42, 0.2, (i / 8) * Math.PI * 2),
-        i % 2 ? 0x2fd08a : 0x1fae78,
-        0,
-        0.02,
-      ]);
-    }
-    for (const [x, y, z] of [
-      [0, 0.72, 0],
-      [0.17, 0.55, 0.1],
-      [-0.15, 0.58, -0.08],
-      [0.02, 0.5, -0.19],
-    ]) {
-      herbParts.push(
-        [cyl(0.015, 0.02, y, 4), 0x2a8a5a, x * 0.6, y / 2, z * 0.6],
-        [ico(0.09), 0xfff6a8, x, y, z]
-      );
-    }
-    const herbGeo = merge(herbParts);
-    for (let i = 0; i < 80; i++) {
-      const p = place(
-        1.6,
-        4,
-        (x, z) => free(x, z) && this.regionOf(x, z) !== 'volcano' && !inYard(x, z)
-      );
-      if (!p) continue;
-      const m = add(herbGeo, p.x, p.z, {
-        ry: rand() * 6,
-        s: 0.9 + rand() * 0.3,
-        mat: swayMat(),
-      });
-      m.castShadow = false;
-      const n: NodeObj = {
-        id: makeId('node'),
-        kind: 'herb',
-        res: 'herb',
-        x: p.x,
-        z: p.z,
-        r: 0.3,
-        m,
-        hp: 1,
-        down: 0,
-        shake: 0,
-        s: m.scale.x,
-      };
-      m.userData.node = n;
-      this.nodes.push(n);
-    }
+    this.buildHerbs(swayMat);
 
     // The removed campfire used one deterministic solid ID. Reserve it so
     // later scene-entity IDs keep matching the v1 placement manifest.
@@ -3158,33 +3595,7 @@ export class IslandEngine {
     removedCampfireLightSlot.name = 'removed-campfire-light-slot';
     scene.add(removedCampfireLightSlot);
 
-    // Player Hero
-    const hero = createWarrior();
-    hero.scale.setScalar(0.34);
-    hero.position.set(BEACH.x, 0, BEACH.z);
-    hero.rotation.y = Math.PI;
-    scene.add(hero);
-    this.hero = hero;
-    // An adventurer still has to pick a class; load the class rig after that.
-    if (this.store.state.playerClass !== 'adventurer') {
-      this.syncHeroSkin(true);
-    }
-    this.heroPlate = new MobaNameplate(false);
-    scene.add(this.heroPlate.sprite);
-    this.refreshClassAccent();
-
-    const marker = new THREE.Mesh(
-      new THREE.RingGeometry(0.35, 0.5, 20),
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.8,
-      })
-    );
-    marker.rotation.x = -Math.PI / 2;
-    marker.visible = false;
-    scene.add(marker);
-    this.marker = marker;
+    const hero = this.buildHero();
 
     const chipGeo = new THREE.TetrahedronGeometry(0.13);
     const chipMats: Record<string, THREE.MeshStandardMaterial> = {
@@ -3193,8 +3604,8 @@ export class IslandEngine {
       herb: new THREE.MeshStandardMaterial({ color: 0x5fe0a0, flatShading: true }),
       water: new THREE.MeshStandardMaterial({ color: 0x58c8ff, flatShading: true }),
     };
+    const marker = this.marker;
 
-    // Interactables helper
     const usable = (
       x: number,
       z: number,
@@ -3203,724 +3614,18 @@ export class IslandEngine {
       act: () => void,
       mesh?: THREE.Object3D,
       indoor = false
-    ): UsableTarget => {
-      const u: UsableTarget = {
-        id: makeId('usable'),
-        x,
-        z,
-        reach,
-        label,
-        act,
-        indoor,
-      };
-      this.uses.push(u);
-      if (mesh) {
-        mesh.userData.use = u;
-        this.usables.push(mesh);
-      }
-      return u;
-    };
+    ): UsableTarget => this.usable(x, z, reach, label, act, mesh, indoor);
 
-    // Spawn 3 Quest Giver NPCs
-    (Object.keys(NPCS) as NpcId[]).forEach((id) => {
-      const def = NPCS[id];
-      const rig = createNpcMesh(def);
-      scene.add(rig);
-      block(def.x, def.z, 0.6);
-      const u = usable(
-        def.x,
-        def.z,
-        2.4,
-        () => {
-          const lang = this.store.state.settings?.language;
-          return `${tr(lang, 'تحدّث مع', 'Talk to')} ${tNpc(lang, id).name}`;
-        },
-        () => this.openModal({ view: 'npc', arg: id }),
-        rig
-      );
-      this.npcs.push({ id, rig, usable: u });
-    });
+    this.buildNpcsAndEnemies();
 
-    // Shadow Wolves (6)
-    const barMat = (c: number) =>
-      new THREE.SpriteMaterial({ color: c, depthTest: false });
-    // Enemies Spawner (Wolves Lv 1-3, Goblins Lv 3-7, Golems Lv 10, Boss Golem Lv 15, Stags Lv 1-2)
-    const spawnEnemy = (
-      kind: EnemyKind,
-      spot: { x: number; z: number },
-      explicitLevel?: number
-    ) => {
-      const stat = ENEMY_STATS[kind];
-      const level =
-        explicitLevel ??
-        stat.minLevel +
-          Math.floor(rand() * (stat.maxLevel - stat.minLevel + 1));
-      const lvlOffset = Math.max(0, level - stat.minLevel);
-      const maxHp = stat.baseHp + lvlOffset * stat.hpPerLvl;
-      const def = stat.baseDef + lvlOffset * stat.defPerLvl;
-      const baseDmg = Math.round(stat.baseDmg + lvlOffset * stat.dmgPerLvl);
-      const heavyDmg = Math.round(stat.heavyDmg + lvlOffset * stat.dmgPerLvl);
-      const xpReward = stat.xp + lvlOffset * stat.xpPerLvl;
+    const ovenLight = this.buildHouseInterior(house);
 
-      const m =
-        kind === 'goblin'
-          ? createGoblin()
-          : kind === 'boss_golem'
-          ? createBossGolem()
-          : kind === 'golem'
-          ? createGolem()
-          : kind === 'stag'
-          ? createStag()
-          : createWolf();
-      m.scale.setScalar(stat.scale);
-      m.position.set(spot.x, 0, spot.z);
-      scene.add(m);
-      const mats = new Set<THREE.MeshStandardMaterial>();
-      const idx = this.wolves.length;
-      m.traverse((o) => {
-        if ((o as THREE.Mesh).isMesh) {
-          const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
-          if (mat.emissive) mats.add(mat);
-          o.userData.wolf = idx;
-        }
-      });
-      const plate = new MobaNameplate(Boolean(stat.isBoss));
-      scene.add(plate.sprite);
-      this.wolves.push({
-        id: makeId('enemy'),
-        kind,
-        level,
-        def,
-        baseDmg,
-        heavyDmg,
-        xpReward,
-        m,
-        mats,
-        plate,
-        home: spot,
-        hp: maxHp,
-        maxHp,
-        bossPhase: 2,
-        dead: 0,
-        flash: 0,
-        cool: 600,
-        hitIn: -1,
-        dmg: 0,
-        wander: null,
-        wait: rand() * 3000,
-        angry: false,
-        slowUntil: 0,
-        stunUntil: 0,
-        lastCombatAt: -10000,
-      });
-    };
+    const { WELL, ripple, ring, bucket, rope } = this.buildWell();
 
-    // 6 Shadow Wolves in Forest (Lv 1, 2, 3)
-    for (let i = 0; i < 6; i++) {
-      const spot =
-        place(
-          2,
-          7,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            !this.isSand(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 15 &&
-            this.wolves.every(
-              (o) => Math.hypot(o.home.x - x, o.home.z - z) > 7
-            )
-        ) ||
-        place(
-          1.5,
-          7,
-          (x, z) =>
-            this.regionOf(x, z) === 'forest' &&
-            !this.isSand(x, z) &&
-            Math.hypot(x - BEACH.x, z - BEACH.z) > 15
-        );
-      if (spot) spawnEnemy('wolf', spot, 1 + (i % 3));
-    }
+    const { plots, isRipe, soilDry, soilWet, soilLocked, young, ripe, dropMark, ripeMark } =
+      this.buildPlots(chipGeo, chipMats);
 
-    // 4 Forest Goblins in Forest (Lv 3-7)
-    const goblinLevels = [3, 4, 6, 7];
-    for (let i = 0; i < 4; i++) {
-      const spot = place(
-        2,
-        7,
-        (x, z) =>
-          this.regionOf(x, z) === 'forest' &&
-          !this.isSand(x, z) &&
-          Math.hypot(x - BEACH.x, z - BEACH.z) > 18 &&
-          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 6)
-      );
-      if (spot) spawnEnemy('goblin', spot, goblinLevels[i]);
-    }
-
-    // 4 Volcanic Golems in Volcano (Lv 10)
-    for (let i = 0; i < 4; i++) {
-      const spot = place(
-        2.5,
-        8,
-        (x, z) =>
-          this.regionOf(x, z) === 'volcano' &&
-          !this.isSand(x, z) &&
-          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) > 16 &&
-          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 8)
-      );
-      if (spot) spawnEnemy('golem', spot, 10);
-    }
-
-    // 1 Elder Lava Golem Boss in Volcano (Lv 15, 3x segmented HP bar)
-    {
-      const bossSpot = place(
-        3.5,
-        10,
-        (x, z) =>
-          this.regionOf(x, z) === 'volcano' &&
-          !this.isSand(x, z) &&
-          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) > 17 &&
-          Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 28
-      );
-      spawnEnemy('boss_golem', bossSpot || { x: VOLCANO.x - 16, z: VOLCANO.z + 10 }, 15);
-    }
-
-    // 5 Plains Stags in Plains (Lv 1-2)
-    for (let i = 0; i < 5; i++) {
-      const spot = place(
-        2,
-        7,
-        (x, z) =>
-          this.regionOf(x, z) === 'plains' &&
-          !this.isSand(x, z) &&
-          this.wolves.every((o) => Math.hypot(o.home.x - x, o.home.z - z) > 7)
-      );
-      if (spot) spawnEnemy('stag', spot, 1 + (i % 2));
-    }
-
-    // House Interior
-    const part = (
-      parts: MergePart[],
-      x: number,
-      z: number,
-      o: { mat?: THREE.Material; y?: number; ry?: number; s?: number } = {}
-    ) => add(merge(parts), ROOM.x + x, ROOM.z + z, o);
-    {
-      const floor: MergePart[] = [[box(10.4, 0.2, 8.4), 0x5c3c24, 0, -0.14, 0]];
-      for (let i = 0; i < 13; i++) {
-        floor.push([
-          box(0.74, 0.08, 8),
-          i % 2 ? 0x9c6b41 : 0x8f603a,
-          -4.62 + i * 0.77,
-          -0.03,
-          0,
-        ]);
-      }
-      part(floor, 0, 0).castShadow = false;
-      const walls: MergePart[] = [];
-      for (let i = 0; i < 7; i++) {
-        const y = 0.22 + i * 0.42;
-        const c = i % 2 ? 0x8a5a34 : 0x7a4e2e;
-        walls.push(
-          [cyl(0.22, 0.22, 10.4, 7), c, 0, y, -4.15, 0, Math.PI / 2],
-          [cyl(0.22, 0.22, 8.4, 7), c, -5.15, y, 0, Math.PI / 2, 0]
-        );
-      }
-      walls.push(
-        [cyl(0.3, 0.3, 3.2, 8), 0x5c3c24, -5.15, 1.5, -4.15],
-        [cyl(0.28, 0.28, 3, 8), 0x5c3c24, 5.15, 1.4, -4.15],
-        [cyl(0.28, 0.28, 3, 8), 0x5c3c24, -5.15, 1.4, 4.15],
-        [box(10.4, 0.28, 0.3), 0x5c3c24, 0, 0.1, 4.15],
-        [box(0.3, 0.28, 8.4), 0x5c3c24, 5.15, 0.1, 0]
-      );
-      part(walls, 0, 0);
-      part(
-        [
-          [box(2.2, 1.6, 0.2), 0x5a3b27, 0, 1.75, 0],
-          [box(1.9, 1.3, 0.24), 0x9fd8f2, 0, 1.75, 0.02],
-          [box(1.9, 0.4, 0.26), 0x6fae45, 0, 1.3, 0.03],
-          [box(0.1, 1.3, 0.3), 0x5a3b27, 0, 1.75, 0.04],
-          [box(1.9, 0.1, 0.3), 0x5a3b27, 0, 1.78, 0.04],
-          [box(2.4, 0.14, 0.45), 0x8a5a34, 0, 0.94, 0.12],
-          [box(0.32, 1.7, 0.14), 0xb4473a, -1.24, 1.72, 0.18],
-          [box(0.32, 1.7, 0.14), 0xb4473a, 1.24, 1.72, 0.18],
-        ],
-        -0.4,
-        -3.96
-      );
-      part(
-        [
-          [box(3, 0.04, 2.2), 0xa8453a, 0, 0.03, 0],
-          [box(2.5, 0.05, 1.7), 0xd9a35c, 0, 0.035, 0],
-          [box(1.8, 0.06, 1.1), 0x7d2d25, 0, 0.04, 0],
-          [box(1.5, 0.04, 0.5), 0x6d5a3a, 1, 0.03, 3.7],
-        ],
-        0,
-        0
-      ).castShadow = false;
-
-      // Bed (decorative)
-      part(
-        [
-          [box(1.9, 0.35, 3), 0x6d4a2c, 0, 0.3, 0],
-          [box(1.75, 0.25, 2.85), 0xf0e6d2, 0, 0.58, 0],
-          [box(1.8, 0.16, 1.8), 0x3f6fa8, 0, 0.74, 0.52],
-          [box(1.2, 0.2, 0.6), 0xffffff, 0, 0.8, -1.05],
-          [box(1.9, 1.2, 0.2), 0x5c3c24, 0, 0.7, -1.55],
-          [box(1.9, 0.7, 0.2), 0x5c3c24, 0, 0.45, 1.55],
-        ],
-        -3.9,
-        1.4
-      );
-      for (const z of [0.4, 1.4, 2.4]) block(ROOM.x - 3.9, ROOM.z + z, 0.8);
-
-      // Storage Chest
-      const chest = part(
-        [
-          [box(1.6, 0.75, 0.95), 0x8a5a34, 0, 0.38, 0],
-          [cyl(0.48, 0.48, 1.6, 10), 0x9a6a40, 0, 0.76, 0, 0, Math.PI / 2],
-          [box(0.14, 0.8, 1), 0x4a4a52, -0.55, 0.4, 0],
-          [box(0.14, 0.8, 1), 0x4a4a52, 0.55, 0.4, 0],
-          [box(0.26, 0.32, 0.1), 0xe8c84a, 0, 0.68, 0.52],
-        ],
-        -3.4,
-        -3.3
-      );
-      block(ROOM.x - 3.4, ROOM.z - 3.3, 0.85);
-      usable(
-        ROOM.x - 3.4,
-        ROOM.z - 3.3,
-        1.75,
-        () => tr(this.store.state.settings?.language, 'افتح الصندوق', 'Open Chest'),
-        () => this.openModal({ view: 'chest' }),
-        chest,
-        true
-      );
-
-      // Crafting Table
-      const table = part(
-        [
-          [box(2.2, 0.18, 1.15), 0xb07d4a, 0, 0.92, 0],
-          [box(0.16, 0.9, 0.16), 0x6d4a2c, -0.95, 0.45, -0.42],
-          [box(0.16, 0.9, 0.16), 0x6d4a2c, 0.95, 0.45, -0.42],
-          [box(0.16, 0.9, 0.16), 0x6d4a2c, -0.95, 0.45, 0.42],
-          [box(0.16, 0.9, 0.16), 0x6d4a2c, 0.95, 0.45, 0.42],
-          [box(1.9, 0.1, 0.9), 0x8a6038, 0, 0.35, 0],
-          [box(0.5, 0.18, 0.18), 0x8d9298, -0.5, 1.1, 0.1],
-          [box(0.09, 0.09, 0.6), 0x6d4a2c, -0.5, 1.06, 0.35],
-          [box(0.9, 0.04, 0.12), 0xb8bcc4, 0.4, 1.03, -0.15],
-          [box(0.16, 0.07, 0.25), 0x6d4a2c, 0.9, 1.04, -0.15],
-          [box(0.6, 0.14, 0.3), 0xd2a76b, 0.35, 1.08, 0.3],
-          [box(0.5, 0.5, 0.5), 0x7a5232, 0.55, 0.62, 0],
-        ],
-        1.9,
-        -3.3
-      );
-      block(ROOM.x + 1.45, ROOM.z - 3.3, 0.7);
-      block(ROOM.x + 2.35, ROOM.z - 3.3, 0.7);
-      usable(
-        ROOM.x + 1.9,
-        ROOM.z - 3.3,
-        1.85,
-        () => tr(this.store.state.settings?.language, 'طاولة التصنيع', 'Crafting Bench'),
-        () => this.openModal({ view: 'craft' }),
-        table,
-        true
-      );
-
-      // Cooking Oven
-      const oven = part(
-        [
-          [box(1.7, 1.25, 1.2), 0x8d8a86, 0, 0.62, 0],
-          [box(1.85, 0.16, 1.35), 0x6f6c69, 0, 1.33, 0],
-          [box(0.8, 0.65, 0.1), 0x1c1817, 0, 0.55, 0.6],
-          [cone(0.22, 0.5, 6), 0xff8a24, -0.12, 0.5, 0.64],
-          [cone(0.15, 0.36, 6), 0xffd23a, 0.16, 0.44, 0.66],
-          [box(0.55, 1.7, 0.55), 0x7a7774, 0.5, 2.2, -0.25],
-          [cyl(0.36, 0.28, 0.38, 10), 0x2f2f36, -0.3, 1.6, 0.1],
-          [cyl(0.3, 0.3, 0.05, 10), 0xc9763a, -0.3, 1.8, 0.1],
-        ],
-        3.9,
-        -3.2
-      );
-      block(ROOM.x + 3.9, ROOM.z - 3.2, 0.95);
-      usable(
-        ROOM.x + 3.9,
-        ROOM.z - 3.2,
-        1.9,
-        () => tr(this.store.state.settings?.language, 'اطبخ في الفرن', 'Use Cooking Stove'),
-        () => this.openModal({ view: 'cook' }),
-        oven,
-        true
-      );
-
-      // Shelf & Plant
-      part(
-        [
-          [box(0.4, 0.1, 1.8), 0x8a5a34, 0, 1.7, 0],
-          [cyl(0.13, 0.16, 0.3, 8), 0xc9763a, 0, 1.9, -0.55],
-          [cyl(0.11, 0.11, 0.4, 8), 0x4f8fb0, 0, 1.95, 0],
-          [ico(0.18), 0x55a845, 0, 1.93, 0.55],
-        ],
-        -4.82,
-        -1.8
-      );
-      part(
-        [
-          [cyl(0.28, 0.2, 0.45, 8), 0xb4633a, 0, 0.22, 0],
-          [blob(0.42), 0x3f9a3f, 0, 0.8, 0],
-        ],
-        4.5,
-        2.9
-      );
-      block(ROOM.x + 4.5, ROOM.z + 2.9, 0.4);
-    }
-
-    const ovenLight = new THREE.PointLight(0xff9a3a, 1.5, 6);
-    ovenLight.position.set(ROOM.x + 3.9, 1, ROOM.z - 2.2);
-    scene.add(ovenLight);
-
-    const doorOut = { x: house.x, z: house.z + 4.3 };
-    const doorIn = { x: ROOM.x + 1, z: ROOM.z + 3.2 };
-    usable(
-      doorOut.x,
-      doorOut.z,
-      1.3,
-      () => tr(this.store.state.settings?.language, 'ادخل البيت', 'Enter House'),
-      () => this.travel(true),
-      house.mesh
-    );
-    const doorMat = add(box(1.5, 0.06, 0.7), doorIn.x, ROOM.z + 3.75, {
-      mat: new THREE.MeshStandardMaterial({ color: 0xe8c84a }),
-    });
-    usable(
-      doorIn.x,
-      ROOM.z + 3.5,
-      1.1,
-      () => tr(this.store.state.settings?.language, 'اخرج من البيت', 'Exit to Island'),
-      () => this.travel(false),
-      doorMat,
-      true
-    );
-
-    // Well
-    const WELL = { x: FARM.x + 6, z: FARM.z + 2 };
-    {
-      const stone = lowMat();
-      stone.side = THREE.DoubleSide;
-      const wall = merge([
-        [new THREE.CylinderGeometry(1.15, 1.22, 1, 14, 2, true), 0x8d8a86, 0, 0.5],
-        [new THREE.CylinderGeometry(0.96, 0.96, 1, 14, 2, true), 0x55524f, 0, 0.5],
-      ]);
-      const m = add(wall, WELL.x, WELL.z, { mat: stone });
-      const rim: MergePart[] = [];
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        rim.push([
-          box(0.46, 0.17, 0.27).rotateY(Math.PI / 2 - a),
-          i % 2 ? 0xa39f9a : 0x938f8a,
-          Math.cos(a) * 1.07,
-          1.04,
-          Math.sin(a) * 1.07,
-        ]);
-      }
-      rim.push(
-        [cyl(0.09, 0.11, 2.9, 6), 0x6d4a2c, -1.25, 1.45, 0],
-        [cyl(0.09, 0.11, 2.9, 6), 0x6d4a2c, 1.25, 1.45, 0],
-        [cyl(0.07, 0.07, 2.7, 8), 0x8a6038, 0, 2.55, 0, 0, Math.PI / 2],
-        [box(3, 0.12, 0.9), 0xa63f32, 0, 3.2, -0.38, -0.5],
-        [box(3, 0.12, 0.9), 0xa63f32, 0, 3.2, 0.38, 0.5]
-      );
-      const top = add(merge(rim), WELL.x, WELL.z);
-      block(WELL.x, WELL.z, 1.3);
-      const wellUse = usable(
-        WELL.x,
-        WELL.z,
-        2.4,
-        () =>
-          `${tr(this.store.state.settings?.language, 'اجلب الماء', 'Draw Water')} (${Math.floor(this.store.state.well)}/30)`,
-        () => this.fetchWaterFn(),
-        m
-      );
-      top.userData.use = wellUse;
-      this.usables.push(top);
-    }
-
-    const ripple = new THREE.Mesh(
-      new THREE.RingGeometry(0.001, 0.95, 28, 7),
-      new THREE.MeshStandardMaterial({
-        color: 0x35b6dd,
-        emissive: 0x0b3a4a,
-        flatShading: true,
-        roughness: 0.2,
-        side: THREE.DoubleSide,
-      })
-    );
-    ripple.geometry.rotateX(-Math.PI / 2);
-    ripple.position.set(WELL.x, 0.8, WELL.z);
-    scene.add(ripple);
-
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.8, 0.9, 24),
-      new THREE.MeshBasicMaterial({
-        color: 0xe6fbff,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    scene.add(ring);
-
-    const bucket = new THREE.Group();
-    bucket.add(
-      new THREE.Mesh(
-        merge([
-          [cyl(0.27, 0.2, 0.38, 10), 0x8a6038, 0, 0, 0],
-          [cyl(0.28, 0.28, 0.06, 10), 0x4a4a52, 0, 0.1, 0],
-          [cyl(0.235, 0.235, 0.03, 10), 0x35b6dd, 0, 0.18, 0],
-        ]),
-        lowMat()
-      )
-    );
-    const rope = new THREE.Mesh(
-      cyl(0.02, 0.02, 1, 5),
-      new THREE.MeshStandardMaterial({ color: 0xc9a066 })
-    );
-    bucket.position.set(WELL.x, 1.8, WELL.z);
-    scene.add(bucket, rope);
-
-    this.fetchWaterFn = () => {
-      const n = Math.min(10, Math.floor(this.store.state.well));
-      if (this.wellDraw > 0) return;
-      if (!n) {
-        this.store.say('البئر فارغة. انتظر قليلاً');
-        return;
-      }
-      this.store.state.well -= n;
-      this.wellDraw = 1400;
-      this.wellSplash = 1600;
-      this.store.gainItem('water', n);
-      this.store.say(`+${n} ماء`);
-    };
-
-    // Plots (9 -> 24)
-    const soilDry = new THREE.MeshStandardMaterial({ color: 0x8d6238, roughness: 1 });
-    const soilWet = new THREE.MeshStandardMaterial({ color: 0x4f321d, roughness: 0.8 });
-    const soilLocked = new THREE.MeshStandardMaterial({ color: 0x6f9446, roughness: 1 });
-    const leaves = (
-      n: number,
-      len: number,
-      wide: number,
-      rise: number,
-      droop: number,
-      c: [number, number]
-    ): MergePart[] =>
-      Array.from({ length: n }, (_, i) => [
-        blade(len, wide, rise, droop, (i * Math.PI * 2) / n + 0.3),
-        i % 2 ? c[0] : c[1],
-        0,
-        0.02,
-        0,
-      ]);
-    const stalks = (c: number, head: number): MergePart[] => {
-      const p: MergePart[] = [];
-      for (let i = 0; i < 7; i++) {
-        const a = i * 2.4;
-        const r = i ? 0.17 : 0;
-        const x = Math.cos(a) * r;
-        const z = Math.sin(a) * r;
-        p.push(
-          [cyl(0.014, 0.022, 0.75, 4), c, x, 0.38, z],
-          [cone(0.055, 0.24, 5), head, x, 0.84, z]
-        );
-      }
-      return p;
-    };
-    const young: Record<CropId, THREE.BufferGeometry> = {
-      lettuce: merge(leaves(5, 0.2, 0.08, 0.18, 0.05, [0x7fc24e, 0x9bd65f])),
-      carrot: merge(leaves(6, 0.2, 0.035, 0.3, 0.06, [0x4f9a35, 0x6cb445])),
-      wheat: merge(stalks(0x5aa83e, 0x7fc24e)),
-      tomato: merge([
-        [cyl(0.025, 0.035, 0.5, 5), 0x3f8636, 0, 0.25],
-        [blob(0.22), 0x4f9a35, 0, 0.45],
-      ]),
-    };
-    const ripe: Record<CropId, THREE.BufferGeometry> = {
-      lettuce: merge([
-        ...leaves(8, 0.36, 0.17, 0.22, 0.12, [0x7fc24e, 0x9bd65f]),
-        ...leaves(5, 0.2, 0.11, 0.3, 0.03, [0xb5e676, 0xcdf08e]),
-        [blob(0.15), 0xcdf08e, 0, 0.17],
-      ]),
-      carrot: merge([
-        ...leaves(9, 0.36, 0.045, 0.65, 0.2, [0x4f9a35, 0x6cb445]),
-        [cone(0.13, 0.26, 8), 0xf08a28, 0, 0.08, 0, Math.PI, 0],
-        [cyl(0.125, 0.12, 0.07, 8), 0xf08a28, 0, 0.23],
-      ]),
-      wheat: merge(stalks(0xcfa93a, 0xf0d25a)),
-      tomato: merge([
-        [cyl(0.03, 0.045, 0.85, 5), 0x8a6038, 0, 0.42],
-        [blob(0.3), 0x3f8636, 0, 0.52],
-        [blob(0.22), 0x55a845, 0.1, 0.8],
-        [ico(0.11), 0xe0372b, 0.26, 0.5, 0.14],
-        [ico(0.1), 0xe0372b, -0.2, 0.64, 0.2],
-        [ico(0.1), 0xf0502f, 0.12, 0.9, 0.14],
-        [ico(0.09), 0xe0372b, 0.08, 0.4, 0.3],
-      ]),
-    };
-    const cropMat = lowMat();
-    cropMat.side = THREE.DoubleSide;
-    const dropMark = new THREE.MeshBasicMaterial({ color: 0x58c8ff });
-    const ripeMark = new THREE.MeshBasicMaterial({ color: 0xffe14a });
-
-    this.spawnBurstFn = (p, kind) => {
-      for (let i = 0; i < 10; i++) {
-        const m = new THREE.Mesh(chipGeo, chipMats[kind]);
-        m.position.set(p.x + (rand() - 0.5), 0.8, p.z + (rand() - 0.5));
-        scene.add(m);
-        this.chips.push({
-          id: makeId('chip'),
-          m,
-          v: new THREE.Vector3(rand() - 0.5, rand() * 0.6, rand() - 0.5).multiplyScalar(0.006),
-          life: 600,
-        });
-      }
-    };
-
-    const plots: {
-      id: string;
-      i: number;
-      x: number;
-      z: number;
-      soil: THREE.Mesh;
-      plants: THREE.Mesh[];
-      mark: THREE.Mesh;
-    }[] = [];
-    const SPOTS: [number, number][] = [];
-    for (const col of [3, 4, 5]) for (const r of [0, 1, 2]) SPOTS.push([col, r]);
-    for (const col of [2, 1, 0]) for (const r of [0, 1, 2]) SPOTS.push([col, r]);
-    for (let col = 5; col >= 0; col--) SPOTS.push([col, 3]);
-
-    const isRipe = (s: { c: CropId | null; g: number }) =>
-      Boolean(s.c && s.g >= CROPS[s.c].min * 60);
-    const timeLeft = (s: { c: CropId | null; g: number }) => {
-      if (!s.c) return '0:00';
-      const t = Math.ceil(CROPS[s.c].min * 60 - s.g);
-      return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-    };
-
-    SPOTS.forEach(([col, r], i) => {
-      const x = FARM.x - 12.4 + col * 2.1;
-      const z = FARM.z + 1 + r * 2.1;
-      const soil = add(box(1.8, 0.14, 1.8), x, z, { y: 0.05, mat: soilLocked });
-      if (import.meta.env.DEV) {
-        registerRuntimePlacement(soil, {
-          id: `plot-${i}`,
-          type: 'farm-plot',
-          properties: { index: i, column: col, row: r },
-        });
-      }
-      soil.castShadow = false;
-      for (const d of [-0.45, 0, 0.45]) {
-        const f = new THREE.Mesh(box(1.6, 0.06, 0.2), soil.material);
-        f.position.set(0, 0.09, d);
-        soil.add(f);
-      }
-      const plants = [
-        [-0.42, -0.42],
-        [0.42, -0.42],
-        [-0.42, 0.42],
-        [0.42, 0.42],
-      ].map(([dx, dz], k) => {
-        const m = new THREE.Mesh(young.lettuce, cropMat);
-        m.position.set(x + dx, 0.18, z + dz);
-        m.rotation.y = k * 1.7 + i;
-        m.visible = false;
-        m.castShadow = true;
-        scene.add(m);
-        return m;
-      });
-      const mark = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), dropMark);
-      mark.visible = false;
-      scene.add(mark);
-      const pObj = { id: `plot-${i}`, i, x, z, soil, plants, mark };
-      plots.push(pObj);
-
-      usable(
-        x,
-        z,
-        1,
-        () => {
-          const lang = this.store.state.settings?.language;
-          const s = this.store.state.plots[i];
-          if (i >= this.store.state.open) {
-            const c = PLOT_COST[(this.store.state.open - 9) / 3];
-            return tr(lang, `افتح 3 أحواض (${c} ذهبية)`, `Unlock 3 Plots (${c}G)`);
-          }
-          if (!s.c) return tr(lang, 'ازرع', 'Plant');
-          if (isRipe(s)) return `${tr(lang, 'احصد', 'Harvest')} ${tItem(lang, s.c)}`;
-          return s.w
-            ? `${tItem(lang, s.c)} ${tr(lang, 'ينمو', 'growing')} ${timeLeft(s)}`
-            : `${tr(lang, 'اسق', 'Water')} ${tItem(lang, s.c)}`;
-        },
-        () => {
-          const s = this.store.state.plots[i];
-          if (i >= this.store.state.open) {
-            this.store.unlockPlots();
-          } else if (!s.c) {
-            this.openModal({ view: 'seed', arg: i });
-          } else if (isRipe(s)) {
-            const res = this.store.harvestPlot(i);
-            if (res) this.spawnBurstFn(pObj, 'herb');
-          } else if (!s.w) {
-            if (this.store.waterPlot(i)) this.spawnBurstFn(pObj, 'water');
-          } else {
-            this.store.say('ينمو… ' + timeLeft(s));
-          }
-        },
-        soil
-      );
-    });
-
-    // Market stall
-    {
-      const x = FARM.x + 7.5;
-      const z = FARM.z + 9.5;
-      const m = add(
-        merge([
-          [box(2.4, 1, 0.9), 0x8a5a34, 0, 0.5, 0],
-          [box(2.6, 0.14, 1.1), 0xb07d4a, 0, 1.05, 0],
-          [cyl(0.08, 0.08, 2.5, 6), 0x6d4a2c, -1.2, 1.25, -0.45],
-          [cyl(0.08, 0.08, 2.5, 6), 0x6d4a2c, 1.2, 1.25, -0.45],
-          ...[-1.05, -0.35, 0.35, 1.05].map(
-            (dx, i): MergePart => [
-              box(0.7, 0.1, 1.5),
-              i % 2 ? 0xf0e6d2 : 0xc8402f,
-              dx,
-              2.5,
-              0,
-              0.2,
-              0,
-            ]
-          ),
-          [ico(0.18), 0xf08a28, -0.7, 1.28, 0.1],
-          [ico(0.18), 0xe0372b, -0.3, 1.26, 0.2],
-          [blob(0.24), 0x7fc24e, 0.25, 1.3, 0.1],
-          [cyl(0.2, 0.2, 0.3, 8), 0xd9b83f, 0.75, 1.27, 0.1],
-        ]),
-        x,
-        z
-      );
-      block(x - 0.6, z, 0.8);
-      block(x + 0.6, z, 0.8);
-      usable(
-        x,
-        z,
-        2.1,
-        () => tr(this.store.state.settings?.language, 'كشك السوق', 'Market Stall'),
-        () => this.openModal({ view: 'shop' }),
-        m
-      );
-    }
+    this.buildMarketStall();
 
     // Raycasting & Pointer movement
     const ray = new THREE.Raycaster();
@@ -4021,60 +3726,9 @@ export class IslandEngine {
     window.addEventListener('blur', this.onBlurBound);
     document.addEventListener('visibilitychange', this.onVisibilityChangeBound);
 
-    // Resize observer
-    const resize = () => {
-      if (this.disposed) return;
-      const w = this.container.clientWidth || window.innerWidth;
-      const h = this.container.clientHeight || window.innerHeight;
-      const a = w / Math.max(1, h);
-      const half = a < 1 ? (6 / a) * 0.9 : 6;
-      this.renderer.setSize(w, h);
-      Object.assign(cam, {
-        left: -half * a,
-        right: half * a,
-        top: half,
-        bottom: -half,
-      });
-      cam.updateProjectionMatrix();
-    };
-    this.resizeObserver = new ResizeObserver(resize);
-    this.resizeObserver.observe(this.container);
-    resize();
+    this.setupResizeObserver();
 
-    // Base minimap offscreen canvas
-    const baseMap = document.createElement('canvas');
-    baseMap.width = baseMap.height = 208;
-    const toMap = (v: number) => 104 + v * 1.55;
-    {
-      const g = baseMap.getContext('2d');
-      if (g) {
-        const tint: Record<string, string> = {
-          forest: '#4f8f3a',
-          plains: '#b9bf55',
-          farm: '#8fbf6a',
-          volcano: '#6a5550',
-        };
-        for (let x = -66; x < 66; x += 1.5) {
-          for (let z = -66; z < 66; z += 1.5) {
-            if (this.insideIsland(x, z, 0)) {
-              g.fillStyle = this.isSand(x, z)
-                ? '#e4cf94'
-                : tint[this.regionOf(x, z)];
-              g.fillRect(toMap(x), toMap(z), 3, 3);
-            }
-          }
-        }
-        g.fillStyle = '#ff6a14';
-        g.beginPath();
-        g.arc(toMap(VOLCANO.x), toMap(VOLCANO.z), 9, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#a63f32';
-        g.fillRect(toMap(house.x) - 8, toMap(house.z) - 6, 16, 12);
-        g.strokeStyle = '#5a3b27';
-        g.lineWidth = 2;
-        g.strokeRect(toMap(FARM.x - 15), toMap(FARM.z - 15), 46, 46);
-      }
-    }
+    const { baseMap, toMap } = this.buildBaseMinimap(house);
 
     const damageWolf = (
       o: WolfEntity,
